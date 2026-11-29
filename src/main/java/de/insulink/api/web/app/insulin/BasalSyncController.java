@@ -48,6 +48,13 @@ public final class BasalSyncController extends AppRestController {
    */
   private static final int MAX_DELIVERIES = 200;
 
+  /**
+   * How far ahead of the server a window may be dated. A phone clock set days
+   * ahead once billed the whole jump as one basal sample in the future, which the
+   * forecasting sidecar would have counted as insulin on board once that day came.
+   */
+  private static final long MAX_CLOCK_AHEAD_MS = 60 * 60 * 1000L;
+
   private final BasalRepository basalRepository;
 
   private BasalSyncController(
@@ -103,14 +110,16 @@ public final class BasalSyncController extends AppRestController {
    *
    * <p>{@code glucose} is zero: a basal delivery has no glucose input that fed a
    * calculation, unlike the bolus rows this table's shape was drawn for. The
-   * forecasting loader reads only the timestamp and the units.
+   * forecasting loader reads only the timestamp and the units. A window dated
+   * past {@link #MAX_CLOCK_AHEAD_MS} is skipped like an empty one, so the app
+   * still drops it from its queue.
    */
   private CompletableFuture<List<BasalEntry>> store(
     ApiRequestBody delivery, UUID userId
   ) {
     var units = delivery.getFloat("units");
     var recordedAt = delivery.getLong("at");
-    if (units <= 0) {
+    if (units <= 0 || recordedAt > System.currentTimeMillis() + MAX_CLOCK_AHEAD_MS) {
       return CompletableFuture.completedFuture(List.of());
     }
     return basalRepository.generateAvailableId(UUID::randomUUID)
