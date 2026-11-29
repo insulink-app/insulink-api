@@ -1,15 +1,28 @@
 # Meal photo estimate
 
-`POST /v1/nutrition/estimate/` takes a meal photo and answers with Claude's
-estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
+`POST /v1/nutrition/estimate/` takes one or two photos of a meal and answers
+with Claude's estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
 `kcal` (totals, not per 100 g), `items` (the same six fields for every food on
 the plate; the totals are their sums), and the `photo_id` of the stored photo.
 
 ```json
-{ "image": "<base64 JPEG>", "language": "de", "run_id": "<app-chosen id>" }
+{ "images": ["<base64 JPEG from above>", "<base64 JPEG at an angle from the front>"],
+  "language": "de", "run_id": "<app-chosen id>" }
 ```
 
-Errors: `1600` the image is not a JPEG of at most 2 MB, `1601` no estimate came
+`images` holds one or two views of the same plate. The app takes the first
+from above and the second at about 45 degrees from the front, triggered by the
+phone's tilt; the user can skip the second. Both go to the model in one run,
+which costs no more calls on the subscription. A second view is the single
+largest gain the literature reports for photo estimates (most of the
+improvement comes from going from one photo to two): the top view gives the
+area, the side view the height of a heap, the slices in a stack and the fill
+level of a glass. The prompt says every piece counts once, however many
+photos show it, so a piece seen twice is not counted twice. An app that still
+sends a single `image` is served as before. Only the view from above is
+stored; it is the one the meal log shows.
+
+Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than two, `1601` no estimate came
 back (CLI missing, token expired, usage limit, timeout after 120 s), `1603` the
 day's 30 estimates are used up, `1604` the app called the run off. `run_id` is
 optional; without it the run cannot be cancelled.
@@ -98,8 +111,17 @@ timeout is 150 s, nginx reads for 150 s, and the app waits 160 s.
 estimate is at, for the app to poll while it shows "Analysing":
 
 ```json
-{ "success": true, "step": "searching", "detail": "Kinder Country 23.5 g nutrition" }
+{ "success": true, "step": "searching", "detail": "Kinder Country 23.5 g nutrition",
+  "elapsed_ms": 4100, "expected_ms": 41000 }
 ```
+
+`elapsed_ms` runs from the run's first step, `expected_ms` is the median of the
+last 20 successful runs (`MealEstimateDurations`), kept apart for runs with and
+without a web search, since a lookup roughly triples a run. Once a run searches,
+its expected duration switches to the searched median. Before any run finished
+it is 15 s, or 45 s with a search. The app turns the two into a progress bar
+and an "about 8 s left"; failed and cancelled runs teach nothing. The medians
+live in memory and start over with the api.
 
 `step` is `looking` (from the start), `searching` (a web search, the query as
 `detail`) or `estimating` (one food, its name as `detail`). No step once the run

@@ -28,7 +28,7 @@ public final class MealEstimatePrompt {
   /** The one tool the CLI gets, both offered and pre-approved for headless use. */
   private static final String WEB_SEARCH = "WebSearch";
   private static final String SYSTEM_PROMPT = String.join(" ",
-    "You estimate the nutrition of a meal from one photo for a diabetes diary.",
+    "You estimate the nutrition of a meal from its photos for a diabetes diary.",
     "The carbohydrates set an insulin dose, so too much is as harmful as too",
     "little. Work in three steps, in the order of the answer's fields.",
     "Step 1, visible_text: every brand, product name, size and nutrition value",
@@ -61,6 +61,11 @@ public final class MealEstimatePrompt {
     "of their own.",
     "Count only the edible part: a banana or an orange without its peel, meat",
     "or fish without bones, nothing of packaging, plates or cups.",
+    "With two photos, both show the same meal: the first from above, the",
+    "second at an angle from the front. Every piece counts once, however many",
+    "photos show it. Take the area from the top view and the height from the",
+    "side view: how high rice, pasta or a sauce is heaped, how many slices a",
+    "stack holds, how full a glass or bowl is.",
     "Judge each weight from plates, cutlery, hands and packaging. When unsure,",
     "take the typical portion, not the largest plausible one. Typical portions:",
     "a slice of bread 45 g, a bread roll 60 g, a slice of toast 25 g, a medium",
@@ -123,7 +128,7 @@ public final class MealEstimatePrompt {
      "required": ["visible_text", "name", "items"]}
     """;
 
-  private final MealImage image;
+  private final MealImages images;
   private final String language;
 
   /** The CLI invocation; arguments only, no shell, so nothing is interpolated. */
@@ -137,15 +142,19 @@ public final class MealEstimatePrompt {
       "--json-schema", SCHEMA, "--system-prompt", SYSTEM_PROMPT);
   }
 
-  /** The single user message: the JPEG as a base64 image block, then the ask. */
+  /** The single user message: every JPEG as a base64 image block, then the ask. */
   public String stdinLine() {
-    var content = new JSONArray()
-      .put(new JSONObject().put("type", "image").put("source", new JSONObject()
-        .put("type", "base64").put("media_type", "image/jpeg")
-        .put("data", image.base64())))
-      .put(new JSONObject().put("type", "text").put("text", question()));
+    var content = new JSONArray();
+    images.images().stream().map(this::imageBlock).forEach(content::put);
+    content.put(new JSONObject().put("type", "text").put("text", question()));
     return new JSONObject().put("type", "user").put("message", new JSONObject()
       .put("role", "user").put("content", content)) + "\n";
+  }
+
+  private JSONObject imageBlock(MealImage image) {
+    return new JSONObject().put("type", "image").put("source", new JSONObject()
+      .put("type", "base64").put("media_type", "image/jpeg")
+      .put("data", image.base64()));
   }
 
   /** The names come back in the app's language; anything unknown is English. */

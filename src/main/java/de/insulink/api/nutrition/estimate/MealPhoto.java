@@ -60,10 +60,13 @@ public final class MealPhoto {
     return MealEstimate.create(name, MealEstimate.parseItems(new JSONArray(items)));
   }
 
-  /** The record for one photo and the estimate it produced. */
-  public static MealPhoto of(UUID id, UUID userId, MealImage image,
+  /**
+   * The record for a meal's photos and the estimate they produced. Only the
+   * first, the view from above, is kept: it is the one the meal log shows.
+   */
+  public static MealPhoto of(UUID id, UUID userId, MealImages images,
     MealEstimate estimate) {
-    return create(id, userId, System.currentTimeMillis(), image.bytes(),
+    return create(id, userId, System.currentTimeMillis(), images.first().bytes(),
       estimate.name(), estimate.grams(), estimate.carbs(), estimate.fat(),
       estimate.protein(), estimate.kcal(), estimate.itemsJson());
   }

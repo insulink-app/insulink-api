@@ -3,6 +3,7 @@ package de.insulink.api.web.app.nutrition;
 import de.insulink.api.nutrition.estimate.MealEstimate;
 import de.insulink.api.nutrition.estimate.MealEstimateItem;
 import de.insulink.api.nutrition.estimate.MealImage;
+import de.insulink.api.nutrition.estimate.MealImages;
 import de.insulink.api.nutrition.estimate.MealPhoto;
 import de.insulink.api.nutrition.estimate.MealPhotoRepository;
 import de.insulink.api.user.UserRepository;
@@ -45,7 +46,7 @@ final class MealPhotoControllerTest {
   private MealPhotoRepository mealPhotoRepository;
 
   private void storedFor(UUID owner) {
-    var photo = MealPhoto.of(PHOTO_ID, owner, MealImage.create(JPEG),
+    var photo = MealPhoto.of(PHOTO_ID, owner, MealImages.create(List.of(MealImage.create(JPEG))),
       MealEstimate.create("Spaghetti", List.of(
         MealEstimateItem.create("Spaghetti", 0, 350, 72, 14, 18, 490))));
     Mockito.when(mealPhotoRepository.findById(PHOTO_ID))

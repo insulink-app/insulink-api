@@ -18,8 +18,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Runs the headless Claude Code CLI installed in the api container on one meal
- * photo. The CLI signs in through {@code CLAUDE_CODE_OAUTH_TOKEN} from the
+ * Runs the headless Claude Code CLI installed in the api container on the
+ * photos of one meal. The CLI signs in through {@code CLAUDE_CODE_OAUTH_TOKEN} from the
  * container environment (see {@code docs/MEAL_PHOTO_ESTIMATE.md}).
  *
  * Estimates run one after another on a single thread: every run is a process of
@@ -47,10 +47,10 @@ public final class MealPhotoEstimator {
    * a queued photo from starting, and fails the future.
    */
   public CompletableFuture<MealEstimate> estimate(
-    MealImage image, String language, MealEstimateRun run,
+    MealImages images, String language, MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
-    var prompt = MealEstimatePrompt.create(image, language);
+    var prompt = MealEstimatePrompt.create(images, language);
     var stream = MealEstimateStream.create(onStep);
     try {
       return CompletableFuture.supplyAsync(() -> run(prompt, stream, run), queue)

@@ -1,7 +1,7 @@
 package de.insulink.api.web.app.nutrition;
 
 import de.insulink.api.nutrition.estimate.MealEstimate;
-import de.insulink.api.nutrition.estimate.MealImage;
+import de.insulink.api.nutrition.estimate.MealImages;
 import de.insulink.api.nutrition.estimate.MealEstimateProgress;
 import de.insulink.api.nutrition.estimate.MealEstimateRun;
 import de.insulink.api.nutrition.estimate.MealEstimateRuns;
@@ -66,7 +66,8 @@ public final class MealEstimateController extends AppRestController {
   private static final int MAXIMUM_ESTIMATES_PER_DAY = 30;
 
   /**
-   * 1600 for a photo that is not a JPEG within the cap, 1601 when no estimate
+   * Takes {@code images}, one or two views of the meal ({@link MealImages}).
+   * 1600 for a photo that is not a JPEG within the cap, or too many photos, 1601 when no estimate
    * came, 1603 once the day's estimates are used up, 1604 when the app called
    * the run off ({@code run_id}, see {@link MealEstimateCancelController}).
    */
@@ -77,9 +78,10 @@ public final class MealEstimateController extends AppRestController {
     HttpServletResponse response
   ) {
     var body = ApiRequestBody.of(payload, response);
-    var image = MealImage.fromBase64(body.getString("image"));
-    if (!image.valid()) {
-      LOGGER.warn("Meal photo refused: {} bytes", image.bytes().length);
+    var images = MealImages.fromBody(body);
+    if (!images.valid()) {
+      LOGGER.warn("Meal photos refused: {} photos, {} bytes",
+        images.images().size(), images.totalBytes());
       return ApiResponse.error(1600, "invalid image").future();
     }
     var userId = findUserId(request);
@@ -87,7 +89,7 @@ public final class MealEstimateController extends AppRestController {
     return mealPhotoRepository.countByUserIdAndTakenAtGreaterThan(userId, dayAgo)
       .thenCompose(today -> today >= MAXIMUM_ESTIMATES_PER_DAY ?
         ApiResponse.error(1603, "daily limit reached").future() :
-        estimateMeal(userId, image, body.getString("language", 2),
+        estimateMeal(userId, images, body.getString("language", 2),
           runId(body)));
   }
 
@@ -97,31 +99,31 @@ public final class MealEstimateController extends AppRestController {
   }
 
   /**
-   * The step the user's running estimate is at ({@code step}, {@code detail}),
-   * polled by the app while it waits; no step when none runs.
+   * The step the user's running estimate is at ({@code step}, {@code detail})
+   * with {@code elapsed_ms} and {@code expected_ms}, polled by the app while it
+   * waits; nothing when none runs.
    */
   @AppEndpoint
   @RequestMapping(path = "/nutrition/estimate/progress/", method = RequestMethod.GET)
   public ApiResponse estimateProgress(HttpServletRequest request) {
-    return ApiResponse.success(progress.current(findUserId(request))
-      .map(MealEstimateStep::information).orElse(Map.of()));
+    return ApiResponse.success(progress.information(findUserId(request)));
   }
 
   private CompletableFuture<ApiResponse> estimateMeal(
-    UUID userId, MealImage image, String language, String runId
+    UUID userId, MealImages images, String language, String runId
   ) {
     progress.report(userId, MealEstimateStep.looking());
     var run = runs.open(userId, runId);
-    return estimator.estimate(image, language, run,
+    return estimator.estimate(images, language, run,
         step -> progress.report(userId, step))
-      .whenComplete((estimate, failure) -> finish(userId, run))
-      .thenCompose(estimate -> keep(userId, image, estimate))
+      .whenComplete((estimate, failure) -> finish(userId, run, failure == null))
+      .thenCompose(estimate -> keep(userId, images, estimate))
       .thenApply(this::estimateResponse)
       .exceptionally(failure -> estimateFailed(run, failure));
   }
 
-  private void finish(UUID userId, MealEstimateRun run) {
-    progress.finish(userId);
+  private void finish(UUID userId, MealEstimateRun run, boolean succeeded) {
+    progress.finish(userId, succeeded);
     runs.close(userId, run);
   }
 
@@ -139,13 +141,13 @@ public final class MealEstimateController extends AppRestController {
     return ApiResponse.error(1601, "estimate unavailable");
   }
 
-  /** Stores the photo with its estimate. */
+  /** Stores the view from above with the estimate. */
   private CompletableFuture<MealPhoto> keep(
-    UUID userId, MealImage image, MealEstimate estimate
+    UUID userId, MealImages images, MealEstimate estimate
   ) {
     return mealPhotoRepository.generateAvailableId(UUID::randomUUID)
       .thenCompose(id -> mealPhotoRepository.save(
-        MealPhoto.of(id, userId, image, estimate)));
+        MealPhoto.of(id, userId, images, estimate)));
   }
 
   /**

@@ -4,6 +4,8 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 /**
  * The CLI may only search the web, so text in a photo cannot make it read the
  * container's secrets; the photo goes over stdin, never on the command line.
@@ -12,7 +14,7 @@ final class MealEstimatePromptTest {
   private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01};
 
   private static MealEstimatePrompt prompt(String language) {
-    return MealEstimatePrompt.create(MealImage.create(JPEG), language);
+    return MealEstimatePrompt.create(MealImages.create(List.of(MealImage.create(JPEG))), language);
   }
 
   @Test
@@ -49,6 +51,18 @@ final class MealEstimatePromptTest {
     var schema = command.get(command.indexOf("--json-schema") + 1);
     Assertions.assertTrue(schema.indexOf("\"count\"") < schema.indexOf("\"grams\""));
     Assertions.assertTrue(schema.indexOf("piece_grams") < schema.indexOf("\"grams\""));
+  }
+
+  @Test
+  void everyPhotoGoesOverStdinBeforeTheAsk() {
+    var second = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x02};
+    var images = MealImages.create(List.of(MealImage.create(JPEG), MealImage.create(second)));
+    var content = new JSONObject(MealEstimatePrompt.create(images, "en").stdinLine())
+      .getJSONObject("message").getJSONArray("content");
+    Assertions.assertEquals(3, content.length());
+    Assertions.assertEquals(MealImage.create(second).base64(),
+      content.getJSONObject(1).getJSONObject("source").getString("data"));
+    Assertions.assertEquals("text", content.getJSONObject(2).getString("type"));
   }
 
   @Test

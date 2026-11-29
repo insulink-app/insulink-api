@@ -6,6 +6,7 @@ import de.insulink.api.nutrition.estimate.MealEstimateProgress;
 import de.insulink.api.nutrition.estimate.MealEstimateRun;
 import de.insulink.api.nutrition.estimate.MealEstimateRuns;
 import de.insulink.api.nutrition.estimate.MealEstimateStep;
+import de.insulink.api.nutrition.estimate.MealImages;
 import de.insulink.api.nutrition.estimate.MealPhoto;
 import de.insulink.api.nutrition.estimate.MealPhotoEstimator;
 import de.insulink.api.nutrition.estimate.MealPhotoRepository;
@@ -13,6 +14,7 @@ import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.AppControllerTest;
 import de.insulink.api.web.AsyncEndpoint;
 import de.insulink.api.web.TestAuthentication;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -145,17 +148,60 @@ final class MealEstimateControllerTest {
     estimatorAnswers(CompletableFuture.failedFuture(new IllegalStateException()));
     send(JPEG);
     Mockito.verify(progress).report(Mockito.eq(USER_ID), Mockito.any());
-    Mockito.verify(progress).finish(USER_ID);
+    Mockito.verify(progress).finish(USER_ID, false);
   }
 
   @Test
-  void theProgressAnswersTheCurrentStep() throws Exception {
-    Mockito.when(progress.current(USER_ID)).thenReturn(Optional.of(
-      MealEstimateStep.create("searching", "Kinder Country nutrition")));
+  void theProgressAnswersTheCurrentStepAndItsTiming() throws Exception {
+    Mockito.when(progress.information(USER_ID)).thenReturn(Map.of(
+      "step", "searching", "detail", "Kinder Country nutrition",
+      "elapsed_ms", 4_000L, "expected_ms", 45_000L));
     mockMvc.perform(get("/nutrition/estimate/progress/")
         .header("Authorization", TestAuthentication.bearer(USER_ID)))
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.step").value("searching"))
-      .andExpect(jsonPath("$.detail").value("Kinder Country nutrition"));
+      .andExpect(jsonPath("$.detail").value("Kinder Country nutrition"))
+      .andExpect(jsonPath("$.expected_ms").value(45_000));
+  }
+
+  private ResultActions sendBoth(byte[] top, byte[] front) throws Exception {
+    return AsyncEndpoint.on(mockMvc).call(post("/nutrition/estimate/")
+      .header("Authorization", TestAuthentication.bearer(USER_ID))
+      .contentType(MediaType.APPLICATION_JSON)
+      .content(new JSONObject()
+        .put("images", new JSONArray()
+          .put(Base64.getEncoder().encodeToString(top))
+          .put(Base64.getEncoder().encodeToString(front)))
+        .put("language", "de").toString()));
+  }
+
+  /** Two views go to the model together; the one from above is kept. */
+  @Test
+  void twoPhotosAreEstimatedTogetherAndTheTopOneKept() throws Exception {
+    var front = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x07};
+    estimatorAnswers(CompletableFuture.completedFuture(
+      MealEstimate.create("Toast", List.of(
+        MealEstimateItem.create("Toast", 4, 100, 48, 4, 9, 260)))));
+    sendBoth(JPEG, front).andExpect(jsonPath("$.name").value("Toast"));
+    var images = ArgumentCaptor.forClass(MealImages.class);
+    Mockito.verify(estimator).estimate(images.capture(), Mockito.any(), Mockito.any(), Mockito.any());
+    Assertions.assertEquals(2, images.getValue().images().size());
+    var saved = ArgumentCaptor.forClass(MealPhoto.class);
+    Mockito.verify(mealPhotoRepository).save(saved.capture());
+    Assertions.assertArrayEquals(JPEG, saved.getValue().image());
+  }
+
+  @Test
+  void threePhotosAreTooMany() throws Exception {
+    var tooMany = new JSONArray();
+    for (var copy = 0; copy < 3; copy++) {
+      tooMany.put(Base64.getEncoder().encodeToString(JPEG));
+    }
+    AsyncEndpoint.on(mockMvc).call(post("/nutrition/estimate/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(new JSONObject().put("images", tooMany).put("language", "de").toString()))
+      .andExpect(jsonPath("$.error.code").value(1600));
+    Mockito.verifyNoInteractions(estimator);
   }
 }
