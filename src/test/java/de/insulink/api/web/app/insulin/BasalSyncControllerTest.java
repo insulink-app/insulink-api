@@ -92,6 +92,18 @@ final class BasalSyncControllerTest {
   }
 
   @Test
+  void aWindowDatedDaysAheadIsNotStored() throws Exception {
+    var eightDaysAhead = System.currentTimeMillis() + 8 * 24 * 60 * 60 * 1000L;
+    endpoint.call(post("/insulin/basal/sync/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body("[{\"at\":" + eightDaysAhead + ",\"units\":134.9}]")))
+      .andExpect(jsonPath("$.stored").value(0));
+
+    Mockito.verify(basalRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  @Test
   void anEmptyBatchIsAcceptedWithoutTouchingTheDatabase() throws Exception {
     endpoint.call(post("/insulin/basal/sync/")
         .header("Authorization", TestAuthentication.bearer(USER_ID))
