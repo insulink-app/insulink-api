@@ -63,7 +63,7 @@ dependencies {
 
   implementation("io.jsonwebtoken:jjwt:0.13.0")
 
-  implementation("com.nimbusds:nimbus-jose-jwt:10.10")
+  implementation("com.nimbusds:nimbus-jose-jwt:10.11")
 
   implementation("com.maxmind.geoip2:geoip2:5.3.0")
   // geoip2 brings Jackson 2.22.1 (DoS in parser and databind); pinned until a
