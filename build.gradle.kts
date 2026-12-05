@@ -7,7 +7,7 @@ import java.util.zip.GZIPInputStream
 buildscript {
   dependencies {
     constraints {
-      classpath("org.apache.commons:commons-lang3:3.21.0")
+      classpath("org.apache.commons:commons-lang3:3.22.0")
     }
   }
 }
@@ -15,7 +15,7 @@ buildscript {
 plugins {
   id("java")
   id("jacoco")
-  id("org.springframework.boot") version "4.1.2"
+  id("org.springframework.boot") version "4.2.0"
   id("io.freefair.lombok") version "9.8.3"
 }
 
@@ -32,9 +32,9 @@ dependencies {
   testImplementation(platform("org.junit:junit-bom:6.1.3"))
   testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
-  testImplementation("org.springframework.boot:spring-boot-starter-test:4.1.2")
+  testImplementation("org.springframework.boot:spring-boot-starter-test:4.2.0")
   // Boot 4 moved the @WebMvcTest slice out of the starter into its own module.
-  testImplementation("org.springframework.boot:spring-boot-webmvc-test:4.1.2")
+  testImplementation("org.springframework.boot:spring-boot-webmvc-test:4.2.0")
 
   implementation("com.google.guava:guava:33.8.0-jre")
 
@@ -49,14 +49,14 @@ dependencies {
   implementation("org.apache.commons:commons-configuration2:2.15.1")
   implementation("commons-beanutils:commons-beanutils:1.11.0")
 
-  implementation("org.postgresql:postgresql:42.7.14")
-  implementation("org.hibernate.orm:hibernate-core:7.4.15.Final")
+  implementation("org.postgresql:postgresql:42.7.15")
+  implementation("org.hibernate.orm:hibernate-core:7.4.17.Final")
   implementation("org.reflections:reflections:0.10.2")
 
-  implementation("org.springframework.boot:spring-boot-starter-web:4.1.2")
-  implementation("org.springframework:spring-core:7.0.10")
-  implementation("org.springframework.data:spring-data-jpa:4.1.2")
-  implementation("org.springframework.boot:spring-boot-starter-data-jpa:4.1.2")
+  implementation("org.springframework.boot:spring-boot-starter-web:4.2.0")
+  implementation("org.springframework:spring-core:7.1.0")
+  implementation("org.springframework.data:spring-data-jpa:4.2.0")
+  implementation("org.springframework.boot:spring-boot-starter-data-jpa:4.2.0")
   implementation("com.h2database:h2:2.5.252")
 
   implementation("de.mkammerer:argon2-jvm:2.12")
@@ -65,12 +65,12 @@ dependencies {
 
   implementation("com.nimbusds:nimbus-jose-jwt:10.10")
 
-  implementation("com.maxmind.geoip2:geoip2:5.2.0")
+  implementation("com.maxmind.geoip2:geoip2:5.3.0")
   // geoip2 brings Jackson 2.22.1 (DoS in parser and databind); pinned until a
   // geoip2 release carries a fixed one.
-  implementation(platform("com.fasterxml.jackson:jackson-bom:2.22.4"))
+  implementation(platform("com.fasterxml.jackson:jackson-bom:2.23.0"))
 
-  implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261107.1")
+  implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1")
 }
 
 tasks.test {
