@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Key;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -56,7 +58,19 @@ public final class MealController extends AppRestController {
     var userId = findUserId(request);
     var fresh = ApiRequestBody.of(payload, response).getObjectList("meals")
       .stream().map(entry -> meal(userId, entry)).toList();
-    return UserCollection.create(mealRepository).replace(userId, fresh);
+    return UserCollection.create(mealRepository).replace(userId, withoutCopies(fresh));
+  }
+
+  /**
+   * Keeps the first of meals that match in time and every value. The app never
+   * logs one meal twice, so an exact copy is always a leftover of an earlier
+   * doubled sync; dropping it here clears those leftovers the next time the
+   * app pushes. Meals at the same time that differ in a value are both kept,
+   * since only the user can tell which one is right.
+   */
+  private List<Meal> withoutCopies(List<Meal> meals) {
+    var seen = new HashSet<List<Object>>();
+    return meals.stream().filter(meal -> seen.add(meal.content())).toList();
   }
 
   private Meal meal(UUID userId, ApiRequestBody entry) {
