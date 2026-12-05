@@ -1,5 +1,6 @@
 package de.insulink.api.web.app.nutrition;
 
+import de.insulink.api.insulin.delivery.PumpDeliveryRepository;
 import de.insulink.api.nutrition.Meal;
 import de.insulink.api.nutrition.MealRepository;
 import de.insulink.api.user.UserRepository;
@@ -40,6 +41,8 @@ final class MealControllerTest {
   private UserRepository userRepository;
   @MockitoBean
   private MealRepository mealRepository;
+  @MockitoBean
+  private PumpDeliveryRepository deliveryRepository;
 
   private AsyncEndpoint endpoint;
 
@@ -51,8 +54,10 @@ final class MealControllerTest {
     Mockito.when(mealRepository.save(Mockito.any()))
       .thenAnswer(invocation -> CompletableFuture
         .completedFuture(invocation.getArgument(0)));
-    Mockito.when(mealRepository.deleteAllOfUser(Mockito.any()))
+    Mockito.when(mealRepository.deleteOfUserSince(Mockito.any(), Mockito.anyLong()))
       .thenReturn(CompletableFuture.completedFuture(0));
+    Mockito.when(deliveryRepository.findByUserIdOrderByDeliveredAt(USER_ID))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
   }
 
   private void sync(String payload) throws Exception {
@@ -136,9 +141,9 @@ final class MealControllerTest {
   }
 
   @Test
-  void syncDropsTheMealsTheUserHadBefore() throws Exception {
-    sync("{\"meals\": []}");
-    Mockito.verify(mealRepository).deleteAllOfUser(USER_ID);
-    Mockito.verify(mealRepository, Mockito.never()).save(Mockito.any());
+  void syncReplacesTheMealsFromItsOldestOn() throws Exception {
+    sync("{\"meals\": [{\"time\": 1700000000000, \"carbs\": 10, \"glucose\": 120,"
+      + " \"bolus\": 1, \"entries\": []}]}");
+    Mockito.verify(mealRepository).deleteOfUserSince(USER_ID, 1_700_000_000_000L);
   }
 }

@@ -24,8 +24,28 @@ list itself, and the next overlap doubled it again.
   the other. A failed replace does not block the next one. The queue lives in
   the process, which holds for the single API instance the compose file runs;
   a second instance behind a load balancer would need a database lock instead.
-- A meal sync drops exact copies (same time and every value, `Meal.content`).
-  The app never logs one meal twice, so a copy is always a leftover, and the
-  next push of an affected app clears what is already stored. Two meals at the
-  same time that differ in a value are both kept: only the user can tell which
-  one is right.
+- `MealCopies` cleans a meal list on both `find` and `sync`. An exact copy
+  (same time and every value) is always a leftover, because the app never logs
+  one meal twice, so it is dropped. Two versions at the same time are kept,
+  with one provable exception: a pump meal logged with no bolus next to the same
+  meal with the bolus the pod then confirmed, while `pump_deliveries` holds a
+  confirmed `bolus` of exactly that size within 10 minutes after the meal. That
+  pair is what the app writes when `BolusDispatcher` records the dose onto its
+  meal, so the version without it is outdated. Every other conflict stays for
+  the user to judge.
+- Because `find` reads back clean, the app adopts the clean list on its next
+  pull and pushes it from then on, which also cleans the stored rows. Until
+  that push the duplicate rows stay in the table (anything reading
+  `nutrition_meals` directly still sees them).
+
+## Meals: only the span the push covers
+
+The app keeps only its newest 200 meals and trims the rest on the next logged
+meal. A replace-all push of that list deleted every older meal on the account.
+A meal sync therefore deletes only from the oldest pushed meal on
+(`MealRepository.deleteOfUserSince`) and keeps everything older. An empty push
+deletes nothing, so a phone that lost its log cannot wipe the account's.
+
+Cost: deleting the very oldest meal the phone holds does not reach the account
+(it lies outside the next push's span) and comes back on the next pull, and
+deleting the last remaining meal does not reach it either.

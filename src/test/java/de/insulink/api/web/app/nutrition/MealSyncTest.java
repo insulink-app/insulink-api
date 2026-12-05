@@ -1,5 +1,6 @@
 package de.insulink.api.web.app.nutrition;
 
+import de.insulink.api.insulin.delivery.PumpDeliveryRepository;
 import de.insulink.api.nutrition.Meal;
 import de.insulink.api.nutrition.MealRepository;
 import de.insulink.api.user.UserRepository;
@@ -20,13 +21,15 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * A meal sync that carries exact copies of one meal, as every app does whose
  * log was doubled by an earlier overlapping sync. The copies are dropped, a
- * meal that differs in any value is not.
+ * meal that differs in any value is not. And the app holds only its newest
+ * meals, so a sync replaces only the span its list covers.
  */
 @AppControllerTest(MealController.class)
 final class MealSyncTest {
@@ -42,13 +45,17 @@ final class MealSyncTest {
   private UserRepository userRepository;
   @MockitoBean
   private MealRepository mealRepository;
+  @MockitoBean
+  private PumpDeliveryRepository deliveryRepository;
 
   private final List<Meal> stored = new CopyOnWriteArrayList<>();
 
   @BeforeEach
   void stubRepository() {
-    Mockito.when(mealRepository.deleteAllOfUser(USER_ID))
+    Mockito.when(mealRepository.deleteOfUserSince(Mockito.eq(USER_ID), Mockito.anyLong()))
       .thenReturn(CompletableFuture.completedFuture(0));
+    Mockito.when(deliveryRepository.findByUserIdOrderByDeliveredAt(USER_ID))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
     Mockito.when(mealRepository.save(Mockito.any()))
       .thenAnswer(invocation -> store(invocation.getArgument(0)));
   }
@@ -76,5 +83,29 @@ final class MealSyncTest {
   void aMealThatDiffersInAValueIsKept() throws Exception {
     sync(LUNCH, LUNCH_WITHOUT_BOLUS);
     Assertions.assertEquals(2, stored.size());
+  }
+
+  @Test
+  void onlyTheSpanThePushCoversIsReplaced() throws Exception {
+    sync(LUNCH.replace("1795950000000", "1795990000000"), LUNCH);
+    Mockito.verify(mealRepository).deleteOfUserSince(USER_ID, 1795950000000L);
+    Mockito.verify(mealRepository, Mockito.never()).deleteAllOfUser(Mockito.any());
+  }
+
+  @Test
+  void findReadsADoubledLogBackClean() throws Exception {
+    var copy = Meal.create(UUID.randomUUID(), USER_ID, 1795950000000L, 60, 140, 4.5,
+      "[]", true, null);
+    Mockito.when(mealRepository.findByUserIdOrderByTime(USER_ID))
+      .thenReturn(CompletableFuture.completedFuture(List.of(copy, copy, copy)));
+    AsyncEndpoint.on(mockMvc).call(get("/nutrition/meals/find/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID)))
+      .andExpect(jsonPath("$.meals.length()").value(1));
+  }
+
+  @Test
+  void anEmptyPushDeletesNothing() throws Exception {
+    sync();
+    Mockito.verify(mealRepository).deleteOfUserSince(USER_ID, Long.MAX_VALUE);
   }
 }

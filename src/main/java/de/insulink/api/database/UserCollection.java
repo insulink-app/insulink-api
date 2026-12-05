@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * Replaces a user's rows in a per-user collection (meals, drinks, products,
@@ -29,11 +30,23 @@ public final class UserCollection<T> {
   private final UserOwnedRepository<T, UUID> repository;
 
   public CompletableFuture<ApiResponse> replace(UUID userId, List<T> fresh) {
-    return QUEUE.after(List.of(repository, userId), () -> replaceNow(userId, fresh));
+    return replace(userId, () -> repository.deleteAllOfUser(userId), fresh);
   }
 
-  private CompletableFuture<ApiResponse> replaceNow(UUID userId, List<T> fresh) {
-    return repository.deleteAllOfUser(userId)
+  /**
+   * Replaces only what {@code clear} deletes, for a collection the app does
+   * not hold completely (meals: only the span the pushed list covers).
+   */
+  public CompletableFuture<ApiResponse> replace(
+    UUID userId, Supplier<CompletableFuture<?>> clear, List<T> fresh
+  ) {
+    return QUEUE.after(List.of(repository, userId), () -> replaceNow(clear, fresh));
+  }
+
+  private CompletableFuture<ApiResponse> replaceNow(
+    Supplier<CompletableFuture<?>> clear, List<T> fresh
+  ) {
+    return clear.get()
       .thenCompose(_ -> AsyncIterator.execute(fresh, repository::save))
       .thenApply(_ -> ApiResponse.success());
   }

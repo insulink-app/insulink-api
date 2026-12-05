@@ -1,7 +1,9 @@
 package de.insulink.api.web.app.nutrition;
 
 import de.insulink.api.database.UserCollection;
+import de.insulink.api.insulin.delivery.PumpDeliveryRepository;
 import de.insulink.api.nutrition.Meal;
+import de.insulink.api.nutrition.MealCopies;
 import de.insulink.api.nutrition.MealRepository;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.request.ApiRequestBody;
@@ -19,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Key;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,24 +28,33 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * The user's meal log. {@code find} returns the meals oldest first; {@code sync}
- * replaces the set with the app's complete current list.
+ * replaces the span the app's list covers, from its oldest meal on, so the
+ * older meals the app no longer holds stay. Both pass the meals through
+ * {@link MealCopies}, so an account doubled by earlier overlapping syncs is
+ * read back clean and stored clean on the app's next push.
  */
 @RestController
 public final class MealController extends AppRestController {
   private final MealRepository mealRepository;
+  private final PumpDeliveryRepository deliveryRepository;
 
   private MealController(
     @Qualifier("authenticationKey") Key authenticationKey,
-    UserRepository userRepository, MealRepository mealRepository
+    UserRepository userRepository, MealRepository mealRepository,
+    PumpDeliveryRepository deliveryRepository
   ) {
     super(authenticationKey, userRepository);
     this.mealRepository = mealRepository;
+    this.deliveryRepository = deliveryRepository;
   }
 
   @AppEndpoint
   @RequestMapping(path = "/nutrition/meals/find/", method = RequestMethod.GET)
   public CompletableFuture<ApiResponse> findMeals(HttpServletRequest request) {
-    return mealRepository.findByUserIdOrderByTime(findUserId(request))
+    var userId = findUserId(request);
+    return mealRepository.findByUserIdOrderByTime(userId)
+      .thenCombine(deliveryRepository.findByUserIdOrderByDeliveredAt(userId),
+        (meals, deliveries) -> MealCopies.create(deliveries).collapse(meals))
       .thenApply(meals -> meals.stream().map(this::information).toList())
       .thenApply(meals -> ApiResponse.success(Map.of("meals", meals)));
   }
@@ -58,19 +68,20 @@ public final class MealController extends AppRestController {
     var userId = findUserId(request);
     var fresh = ApiRequestBody.of(payload, response).getObjectList("meals")
       .stream().map(entry -> meal(userId, entry)).toList();
-    return UserCollection.create(mealRepository).replace(userId, withoutCopies(fresh));
+    return deliveryRepository.findByUserIdOrderByDeliveredAt(userId)
+      .thenApply(deliveries -> MealCopies.create(deliveries).collapse(fresh))
+      .thenCompose(kept -> replaceSpan(userId, kept));
   }
 
   /**
-   * Keeps the first of meals that match in time and every value. The app never
-   * logs one meal twice, so an exact copy is always a leftover of an earlier
-   * doubled sync; dropping it here clears those leftovers the next time the
-   * app pushes. Meals at the same time that differ in a value are both kept,
-   * since only the user can tell which one is right.
+   * Replaces the user's meals from the oldest pushed one on. An empty push
+   * deletes nothing: it cannot say which span it covers, and a phone that has
+   * lost its log must not wipe the account's.
    */
-  private List<Meal> withoutCopies(List<Meal> meals) {
-    var seen = new HashSet<List<Object>>();
-    return meals.stream().filter(meal -> seen.add(meal.content())).toList();
+  private CompletableFuture<ApiResponse> replaceSpan(UUID userId, List<Meal> kept) {
+    var since = kept.stream().mapToLong(Meal::time).min().orElse(Long.MAX_VALUE);
+    return UserCollection.create(mealRepository).replace(userId,
+      () -> mealRepository.deleteOfUserSince(userId, since), kept);
   }
 
   private Meal meal(UUID userId, ApiRequestBody entry) {

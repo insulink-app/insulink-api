@@ -55,10 +55,14 @@ public final class Meal {
 
   /**
    * Everything the app sent for this meal, without the row's own ids, so two
-   * copies of one logged meal compare equal (see {@code MealController}).
+   * copies of one logged meal compare equal (see {@link MealCopies}).
    */
   public List<Object> content() {
-    return Arrays.asList(time, carbs, glucose, bolus, entries, deliveredByPump,
-      splitOf);
+    return Arrays.asList(contentBesidesBolus(), bolus);
+  }
+
+  /** {@link #content()} without the bolus: what a later confirmed dose leaves alone. */
+  public List<Object> contentBesidesBolus() {
+    return Arrays.asList(time, carbs, glucose, entries, deliveredByPump, splitOf);
   }
 }
