@@ -1,18 +1,21 @@
 package de.insulink.api.nutrition.estimate;
 
+import de.insulink.api.claude.ClaudeRunnerClient;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.Accessors;
+import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.CancellationException;
 
 /**
- * One estimate the user can call off while it runs. It holds the CLI process
- * once started, so a cancel can kill it: the model otherwise keeps spending the
- * subscription's tokens on an answer the app no longer waits for. A cancel
- * that comes before the process starts (the run still queued) keeps it from
- * starting at all.
+ * One estimate the user can call off while it runs. It holds the open reply of
+ * the claude-runner once started, so a cancel can hang up on it and the runner
+ * kills the CLI: the model otherwise keeps spending the subscription's tokens
+ * on an answer the app no longer waits for. A cancel that comes before the run
+ * starts (the run still queued) keeps it from starting at all.
  */
 @RequiredArgsConstructor(staticName = "create")
 @Accessors(fluent = true)
@@ -20,24 +23,39 @@ public final class MealEstimateRun {
   /** The app's id for this run, empty from an app that cannot cancel. */
   @Getter
   private final String id;
-  private Process process;
+  private InputStream output;
   @Getter
   private volatile boolean cancelled;
 
-  /** Starts the CLI, or refuses when the run was called off before. */
-  public synchronized Process start(ProcessBuilder builder) throws IOException {
+  /** Starts the CLI on the runner, or refuses when the run was called off before. */
+  public synchronized InputStream start(ClaudeRunnerClient runner, JSONObject request)
+    throws IOException {
     if (cancelled) {
       throw new CancellationException("meal estimate cancelled");
     }
-    process = builder.start();
-    return process;
+    output = runner.run(request);
+    return output;
   }
 
-  /** Calls the run off and kills its CLI, which ends the read of its output. */
+  /** Calls the run off and stops its CLI, which ends the read of its output. */
   public synchronized void cancel() {
     cancelled = true;
-    if (process != null) {
-      process.destroyForcibly();
+    stop();
+  }
+
+  /**
+   * Hangs up on the runner, which kills the CLI; the read of its output ends
+   * with whatever came so far. Used for the timeout as well as for a cancel;
+   * a reply that fails to close is already gone.
+   */
+  public synchronized void stop() {
+    if (output == null) {
+      return;
+    }
+    try {
+      output.close();
+    } catch (IOException _) {
+      return;
     }
   }
 }

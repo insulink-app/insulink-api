@@ -1,13 +1,14 @@
 package de.insulink.api.nutrition.estimate;
 
+import de.insulink.api.claude.ClaudeRunnerClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class MealEstimateModule {
   @Bean
-  public MealPhotoEstimator mealPhotoEstimator() {
-    return MealPhotoEstimator.create();
+  public MealPhotoEstimator mealPhotoEstimator(ClaudeRunnerClient runner) {
+    return MealPhotoEstimator.create(runner);
   }
 
   @Bean

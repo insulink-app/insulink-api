@@ -30,15 +30,12 @@ services:
     image: ghcr.io/insulink-app/insulink-api:latest
     container_name: insulink-api
     restart: always
-    # From .env next to this file (not committed); see docs/MEAL_PHOTO_ESTIMATE.md.
-    environment:
-      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
     volumes:
       - ./api/configurations:/api/configurations:ro
       - ./api/geo:/api/geo:ro
     ports:
       - "127.0.0.1:8080:8080"
-    networks: [data, edge]
+    networks: [data, edge, claude]
     # The version endpoint answers once Spring is up; boot takes about 10 s.
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/v1/"]
@@ -49,6 +46,30 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+  # Headless Claude Code for the meal photo estimate (claude-runner/ in this
+  # repo, docs/CLAUDE_RUNNER.md). Only the api reaches it, at
+  # http://claude-runner:8090 ([claude] runner_url in config.ini); no port is
+  # published and it sits on no other network, so it cannot reach Postgres.
+  # The sign-in token lives in this container only. Built by CI and pulled on
+  # the timer like the api.
+  claude-runner:
+    image: ghcr.io/insulink-app/insulink-claude-runner:latest
+    container_name: insulink-claude-runner
+    restart: always
+    # From .env next to this file (not committed); see docs/CLAUDE_RUNNER.md.
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    # tini as PID 1 reaps whatever the CLI leaves behind when it is killed.
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [claude]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then(response => process.exit(response.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
   # Internal glucose-forecast service (insulink-predictor sibling repo). Not
   # published — only the api reaches it at http://predictor:8000 (see the
   # [prediction] section in configurations/config.ini). Published by the
@@ -118,11 +139,13 @@ services:
     volumes:
       - ./certbot/www:/var/www/certbot
       - ./certbot/conf:/etc/letsencrypt
-# Two networks, so a container only reaches what it talks to: the data side
-# (Postgres, api, predictor) and the public edge (proxy, panel, api). The panel
-# and the proxy cannot reach the database or the predictor at all.
+# Three networks, so a container only reaches what it talks to: the data side
+# (Postgres, api, predictor), the public edge (proxy, panel, api) and the
+# Claude side (api, claude-runner). The panel and the proxy cannot reach the
+# database or the predictor at all, and the runner reaches only the api.
 networks:
   data:
   edge:
+  claude:
 volumes:
   pgdata:

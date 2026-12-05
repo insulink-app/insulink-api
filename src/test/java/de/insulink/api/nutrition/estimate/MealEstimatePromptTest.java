@@ -5,10 +5,11 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 /**
- * The CLI may only search the web, so text in a photo cannot make it read the
- * container's secrets; the photo goes over stdin, never on the command line.
+ * The runner gets the prompt pieces and the photos as the stdin message, never
+ * a flag of its own choosing: the tools are fixed on the runner's side.
  */
 final class MealEstimatePromptTest {
   private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01};
@@ -17,19 +18,23 @@ final class MealEstimatePromptTest {
     return MealEstimatePrompt.create(MealImages.create(List.of(MealImage.create(JPEG))), language);
   }
 
+  private static JSONObject message(MealEstimatePrompt prompt) {
+    return prompt.request().getJSONObject("message");
+  }
+
   @Test
-  void theCliRunsWithWebSearchOnlyAndNoSettings() {
-    var command = prompt("de").command();
-    Assertions.assertEquals("WebSearch", command.get(command.indexOf("--tools") + 1));
-    Assertions.assertEquals("WebSearch",
-      command.get(command.indexOf("--allowedTools") + 1));
-    Assertions.assertTrue(command.contains("--strict-mcp-config"));
-    Assertions.assertTrue(command.contains("--no-session-persistence"));
+  void theRequestCarriesThePromptPiecesAndNoFlags() {
+    var request = prompt("de").request();
+    Assertions.assertEquals(
+      Set.of("model", "fallback_model", "json_schema", "system_prompt", "message"),
+      request.keySet());
+    Assertions.assertEquals("opus", request.getString("model"));
+    Assertions.assertEquals("sonnet", request.getString("fallback_model"));
   }
 
   @Test
   void thePhotoAndTheLanguageGoOverStdin() {
-    var content = new JSONObject(prompt("de").stdinLine())
+    var content = message(prompt("de"))
       .getJSONObject("message").getJSONArray("content");
     Assertions.assertEquals(MealImage.create(JPEG).base64(),
       content.getJSONObject(0).getJSONObject("source").getString("data"));
@@ -38,8 +43,7 @@ final class MealEstimatePromptTest {
 
   @Test
   void thePackagingIsReadBeforeTheItems() {
-    var command = prompt("de").command();
-    var schema = command.get(command.indexOf("--json-schema") + 1);
+    var schema = prompt("de").request().getString("json_schema");
     Assertions.assertTrue(schema.indexOf("visible_text") < schema.indexOf("items"));
     Assertions.assertTrue(new JSONObject(schema).getJSONArray("required").toList()
       .contains("visible_text"));
@@ -47,8 +51,7 @@ final class MealEstimatePromptTest {
 
   @Test
   void thePiecesAreCountedBeforeTheWeight() {
-    var command = prompt("de").command();
-    var schema = command.get(command.indexOf("--json-schema") + 1);
+    var schema = prompt("de").request().getString("json_schema");
     Assertions.assertTrue(schema.indexOf("\"count\"") < schema.indexOf("\"grams\""));
     Assertions.assertTrue(schema.indexOf("piece_grams") < schema.indexOf("\"grams\""));
   }
@@ -57,7 +60,7 @@ final class MealEstimatePromptTest {
   void everyPhotoGoesOverStdinBeforeTheAsk() {
     var second = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x02};
     var images = MealImages.create(List.of(MealImage.create(JPEG), MealImage.create(second)));
-    var content = new JSONObject(MealEstimatePrompt.create(images, "en").stdinLine())
+    var content = message(MealEstimatePrompt.create(images, "en"))
       .getJSONObject("message").getJSONArray("content");
     Assertions.assertEquals(3, content.length());
     Assertions.assertEquals(MealImage.create(second).base64(),
@@ -67,6 +70,6 @@ final class MealEstimatePromptTest {
 
   @Test
   void anUnknownLanguageFallsBackToEnglish() {
-    Assertions.assertTrue(prompt("fr").stdinLine().contains("English"));
+    Assertions.assertTrue(message(prompt("fr")).toString().contains("English"));
   }
 }

@@ -3,12 +3,13 @@
 A merge to `main` reaches the server by itself, within about five minutes:
 
 1. CI (`.github/workflows/gradle.yml`, job `publish`) builds the jar and pushes
-   `ghcr.io/insulink-app/insulink-api:latest` (plus a `sha-<commit>` tag). The
-   panel and predictor repos do the same for `insulink-panel` and
-   `insulink-predictor`.
+   `ghcr.io/insulink-app/insulink-api:latest` (plus a `sha-<commit>` tag);
+   `.github/workflows/claude-runner.yml` does the same for
+   `insulink-claude-runner` (`docs/CLAUDE_RUNNER.md`). The panel and predictor
+   repos do the same for `insulink-panel` and `insulink-predictor`.
 2. On the server a systemd timer (`deploy/insulink-update.timer`) runs every
    five minutes: `git pull --ff-only` of this repo (so compose and proxy changes
-   arrive too), `docker compose pull` for api, panel, predictor and proxy one
+   arrive too), `docker compose pull` for api, claude-runner, panel, predictor and proxy one
    after the other (in parallel, two images sharing a layer race in
    containerd and the pull fails),
    `docker compose up -d`, then `nginx -s reload` in the proxy. Compose only
@@ -31,9 +32,11 @@ keeps them out of the build context as well. The Postgres password comes from
 `.env` (`POSTGRES_PASSWORD`), not from the public compose file. Use URL-safe
 characters only: it is also spliced into the predictor's `DATABASE_URL`.
 
-The containers sit on two networks: `data` (Postgres, api, predictor) and
-`edge` (proxy, panel, api), so the public-facing proxy and panel cannot reach
-the database or the predictor at all.
+The containers sit on three networks: `data` (Postgres, api, predictor),
+`edge` (proxy, panel, api) and `claude` (api, claude-runner), so the
+public-facing proxy and panel cannot reach the database or the predictor at
+all, and the claude-runner reaches nothing but the api. The Claude sign-in
+token goes to the claude-runner only, never to the api.
 
 Postgres, api and predictor bind to `127.0.0.1`. Docker's port rules bypass
 `ufw`, so a bare `"5432:5432"` publishes the database to the internet; only the
@@ -66,7 +69,8 @@ still reads `./configurations`.
 
 ## Server setup (once)
 
-1. The GHCR packages (`insulink-api`, `insulink-panel`, `insulink-predictor`)
+1. The GHCR packages (`insulink-api`, `insulink-claude-runner`,
+   `insulink-panel`, `insulink-predictor`)
    must be **public** (GitHub, package settings, change visibility), or the
    server needs `docker login ghcr.io`.
 2. Back up the database first:
