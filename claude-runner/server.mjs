@@ -2,43 +2,29 @@
 // token live in this container and not in the api's (docs/CLAUDE_RUNNER.md).
 //
 // POST /run takes {model, fallback_model, json_schema, system_prompt, message}
-// and streams the CLI's stream-json stdout back while it runs. The flags that
-// limit the CLI (web search as its only tool, no settings, no MCP, no saved
-// session) are fixed here: a caller can choose the prompt, never the tools.
-// Hanging up kills the CLI; so does the timeout. GET /health answers 200.
+// with "Authorization: Bearer <CLAUDE_RUNNER_SECRET>" and streams the CLI's
+// stream-json stdout back while it runs (cli.mjs). Without a secret configured
+// every run is refused. GET /health answers 200.
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { cliArguments, runCli } from './cli.mjs';
 
 const PORT = 8090;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
-const TIMEOUT_MS = 120_000;
-const WEB_SEARCH = 'WebSearch';
-const FIXED_ARGUMENTS = [
-  '-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
-  '--verbose', '--include-partial-messages',
-  '--tools', WEB_SEARCH, '--allowedTools', WEB_SEARCH,
-  '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
-];
-const TEXT_FIELDS = {
-  model: '--model',
-  fallback_model: '--fallback-model',
-  json_schema: '--json-schema',
-  system_prompt: '--system-prompt',
-};
+const MINIMUM_SECRET_LENGTH = 32;
+const SECRET = process.env.CLAUDE_RUNNER_SECRET ?? '';
 
-/**
- * The CLI arguments for a request, or null when a field is missing. Each value
- * is glued to its flag with "=", so a value starting with "--" stays a value.
- */
-function cliArguments(request) {
-  const fields = Object.entries(TEXT_FIELDS);
-  const complete = fields.every(([field]) => typeof request[field] === 'string')
-    && typeof request.message === 'object' && request.message !== null;
-  if (!complete) {
-    return null;
+function digest(text) {
+  return createHash('sha256').update(text).digest();
+}
+
+/** Whether the request carries the shared secret; always false without one. */
+function authorized(request) {
+  if (SECRET.length < MINIMUM_SECRET_LENGTH) {
+    return false;
   }
-  return [...FIXED_ARGUMENTS, ...fields.map(([field, flag]) => `${flag}=${request[field]}`)];
+  const header = request.headers.authorization ?? '';
+  return timingSafeEqual(digest(header), digest(`Bearer ${SECRET}`));
 }
 
 /** Reads the whole body, or answers 413 and returns null once it is too big. */
@@ -67,28 +53,13 @@ function parseObject(text) {
   }
 }
 
-/**
- * Starts the CLI, writes the message to its stdin and pipes stdout into the
- * response. The CLI is killed when the caller hangs up or the timeout passes.
- */
-function runCli(cliArgs, message, response) {
-  response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
-  response.flushHeaders();
-  const cli = spawn('claude', cliArgs, { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'ignore'] });
-  const timer = setTimeout(() => cli.kill('SIGKILL'), TIMEOUT_MS);
-  cli.on('exit', () => clearTimeout(timer));
-  cli.on('error', (error) => {
-    console.error(`claude did not start: ${error.message}`);
-    response.end();
-  });
-  response.on('close', () => cli.kill('SIGKILL'));
-  cli.stdin.on('error', () => cli.kill('SIGKILL'));
-  cli.stdin.end(`${JSON.stringify(message)}\n`);
-  cli.stdout.pipe(response);
-}
-
-/** Validates a run request and hands it to the CLI, or answers 400/413. */
+/** Checks the secret, validates the run request and hands it to the CLI. */
 async function handleRun(request, response) {
+  if (!authorized(request)) {
+    response.writeHead(401).end();
+    request.destroy();
+    return;
+  }
   const body = await readBody(request, response);
   if (body === null) {
     return;
@@ -113,4 +84,7 @@ const server = createServer((request, response) => {
   }
   response.writeHead(404).end();
 });
+if (SECRET.length < MINIMUM_SECRET_LENGTH) {
+  console.error(`CLAUDE_RUNNER_SECRET is missing or shorter than ${MINIMUM_SECRET_LENGTH} characters; every run is refused`);
+}
 server.listen(PORT, () => console.log(`claude-runner listening on ${PORT}`));

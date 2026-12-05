@@ -14,3 +14,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # The claude-runner's Node base image (claude-runner/Dockerfile).
+  - package-ecosystem: "docker"
+    directory: "/claude-runner"
+    schedule:
+      interval: "weekly"

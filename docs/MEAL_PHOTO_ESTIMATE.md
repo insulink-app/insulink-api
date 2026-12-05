@@ -48,7 +48,8 @@ CLI's stdout back:
 ```
 claude -p --input-format stream-json --output-format stream-json --verbose \
   --include-partial-messages \
-  --tools WebSearch --allowedTools WebSearch --strict-mcp-config --setting-sources "" --no-session-persistence \
+  --tools WebSearch --allowedTools WebSearch --disallowedTools=Bash,Edit,... \
+  --strict-mcp-config --setting-sources "" --no-session-persistence \
   --model=opus --fallback-model=sonnet --json-schema=<schema> \
   --system-prompt=<prompt>
 ```

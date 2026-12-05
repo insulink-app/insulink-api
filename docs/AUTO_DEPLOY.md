@@ -5,7 +5,8 @@ A merge to `main` reaches the server by itself, within about five minutes:
 1. CI (`.github/workflows/gradle.yml`, job `publish`) builds the jar and pushes
    `ghcr.io/insulink-app/insulink-api:latest` (plus a `sha-<commit>` tag);
    `.github/workflows/claude-runner.yml` does the same for
-   `insulink-claude-runner` (`docs/CLAUDE_RUNNER.md`). The panel and predictor
+   `insulink-claude-runner` when `claude-runner/` changes and every Monday
+   (`docs/CLAUDE_RUNNER.md`). The panel and predictor
    repos do the same for `insulink-panel` and `insulink-predictor`.
 2. On the server a systemd timer (`deploy/insulink-update.timer`) runs every
    five minutes: `git pull --ff-only` of this repo (so compose and proxy changes
@@ -32,10 +33,11 @@ keeps them out of the build context as well. The Postgres password comes from
 `.env` (`POSTGRES_PASSWORD`), not from the public compose file. Use URL-safe
 characters only: it is also spliced into the predictor's `DATABASE_URL`.
 
-The containers sit on three networks: `data` (Postgres, api, predictor),
-`edge` (proxy, panel, api) and `claude` (api, claude-runner), so the
-public-facing proxy and panel cannot reach the database or the predictor at
-all, and the claude-runner reaches nothing but the api. The Claude sign-in
+The containers sit on four networks: `data` (Postgres, api, predictor),
+`edge` (proxy, panel, api), `claude` (api, claude-runner; internal, no
+internet) and `claude-egress` (the claude-runner's way out). The public-facing
+proxy and panel cannot reach the database or the predictor at all, and the
+claude-runner reaches nothing but the api and the internet. The Claude sign-in
 token goes to the claude-runner only, never to the api.
 
 Postgres, api and predictor bind to `127.0.0.1`. Docker's port rules bypass
@@ -54,6 +56,7 @@ the server-only state that `.gitignore` keeps out of git:
   proxy/default.conf           tracked
   deploy/insulink-update.*     tracked
   .env                         POSTGRES_PASSWORD, CLAUDE_CODE_OAUTH_TOKEN,
+                               CLAUDE_RUNNER_SECRET (docs/CLAUDE_RUNNER.md),
                                optional PREDICTOR_DB_USER/PREDICTOR_DB_PASSWORD
                                and PREDICTOR_ADMIN_TOKEN (docs/DATABASE_ROLES.md)
   api/configurations/          config.ini

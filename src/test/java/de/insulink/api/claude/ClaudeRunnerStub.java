@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
  */
 @Accessors(fluent = true)
 public final class ClaudeRunnerStub implements AutoCloseable {
+  public static final String SECRET = "stub-secret";
   private static final byte[] KEEP_ALIVE_LINE = "{\"type\":\"ping\"}\n"
     .getBytes(StandardCharsets.UTF_8);
 
@@ -31,6 +32,8 @@ public final class ClaudeRunnerStub implements AutoCloseable {
   private final List<String> receivedPaths = new CopyOnWriteArrayList<>();
   @Getter
   private final List<String> receivedBodies = new CopyOnWriteArrayList<>();
+  @Getter
+  private final List<String> receivedAuthorizations = new CopyOnWriteArrayList<>();
   private final CountDownLatch hangUp = new CountDownLatch(1);
   @Setter
   private volatile String reply = "";
@@ -57,6 +60,7 @@ public final class ClaudeRunnerStub implements AutoCloseable {
     var configuration = Mockito.mock(ClaudeRunnerConfiguration.class);
     Mockito.when(configuration.runnerUrl())
       .thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
+    Mockito.when(configuration.runnerSecret()).thenReturn(SECRET);
     return ClaudeRunnerClient.create(configuration);
   }
 
@@ -67,6 +71,8 @@ public final class ClaudeRunnerStub implements AutoCloseable {
 
   private void answer(HttpExchange exchange) throws IOException {
     receivedPaths.add(exchange.getRequestURI().getPath());
+    receivedAuthorizations.add(String.valueOf(
+      exchange.getRequestHeaders().getFirst("Authorization")));
     receivedBodies.add(new String(exchange.getRequestBody().readAllBytes(),
       StandardCharsets.UTF_8));
     exchange.sendResponseHeaders(status, 0);

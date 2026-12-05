@@ -39,6 +39,13 @@ final class ClaudeRunnerClientTest {
   }
 
   @Test
+  void theSharedSecretTravelsAsABearerToken() throws IOException {
+    client.run(new JSONObject()).close();
+    Assertions.assertEquals("Bearer " + ClaudeRunnerStub.SECRET,
+      runner.receivedAuthorizations().getFirst());
+  }
+
+  @Test
   void theCliOutputComesBackAsSent() throws IOException {
     runner.reply("{\"type\":\"system\"}\n{\"type\":\"result\"}\n");
     try (var output = client.run(new JSONObject())) {
