@@ -152,7 +152,7 @@ public final class MealEstimateController extends AppRestController {
     return ApiResponse.error(1601, "estimate unavailable");
   }
 
-  /** Stores the view from above with the estimate. */
+  /** Stores the first image with the estimate. */
   private CompletableFuture<MealPhoto> keep(
     UUID userId, MealImages images, MealEstimate estimate
   ) {

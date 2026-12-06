@@ -203,9 +203,9 @@ final class MealEstimateControllerTest {
   }
 
   @Test
-  void threePhotosAreTooMany() throws Exception {
+  void moreThanTheMaximumIsTooMany() throws Exception {
     var tooMany = new JSONArray();
-    for (var copy = 0; copy < 3; copy++) {
+    for (var copy = 0; copy <= MealImages.MAXIMUM; copy++) {
       tooMany.put(Base64.getEncoder().encodeToString(JPEG));
     }
     AsyncEndpoint.on(mockMvc).call(post("/nutrition/estimate/")

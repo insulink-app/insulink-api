@@ -9,15 +9,17 @@ import java.util.List;
 
 /**
  * The photos of one meal as the app sent them: {@code images}, one to
- * {@link #MAXIMUM} views of the same plate (from above, then at an angle from
- * the front), or the single {@code image} an older app still sends. Valid only
+ * {@link #MAXIMUM} views of the same plate (a single photo, or frames the app
+ * took from a short video around it), or the single {@code image} an older app
+ * still sends. Six frames of about 300 KB stay under the proxy's 6 MB body cap
+ * once base64 encoded. Valid only
  * when there is at least one and every one is a valid {@link MealImage}.
  */
 @Getter
 @Accessors(fluent = true)
 @RequiredArgsConstructor(staticName = "create")
 public final class MealImages {
-  public static final int MAXIMUM = 2;
+  public static final int MAXIMUM = 6;
 
   private final List<MealImage> images;
 
@@ -35,7 +37,7 @@ public final class MealImages {
       && images.stream().allMatch(MealImage::valid);
   }
 
-  /** The view kept with the estimate: the first, taken from above. */
+  /** The view kept with the estimate: the photo, or the video's first frame. */
   public MealImage first() {
     return images.getFirst();
   }
