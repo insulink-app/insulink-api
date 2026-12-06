@@ -1,5 +1,7 @@
 package de.insulink.api.nutrition.estimate;
 
+import de.insulink.api.nutrition.Product;
+import java.util.UUID;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -15,7 +17,7 @@ final class MealEstimatePromptTest {
   private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01};
 
   private static MealEstimatePrompt prompt(String language) {
-    return MealEstimatePrompt.create(MealImages.create(List.of(MealImage.create(JPEG))), language);
+    return MealEstimatePrompt.create(MealImages.create(List.of(MealImage.create(JPEG))), language, MealFoodDatabase.empty());
   }
 
   private static JSONObject message(MealEstimatePrompt prompt) {
@@ -61,7 +63,7 @@ final class MealEstimatePromptTest {
   void everyPhotoGoesOverStdinBeforeTheAsk() {
     var second = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x02};
     var images = MealImages.create(List.of(MealImage.create(JPEG), MealImage.create(second)));
-    var content = message(MealEstimatePrompt.create(images, "en"))
+    var content = message(MealEstimatePrompt.create(images, "en", MealFoodDatabase.empty()))
       .getJSONObject("message").getJSONArray("content");
     Assertions.assertEquals(3, content.length());
     Assertions.assertEquals(MealImage.create(second).base64(),
@@ -72,5 +74,16 @@ final class MealEstimatePromptTest {
   @Test
   void anUnknownLanguageFallsBackToEnglish() {
     Assertions.assertTrue(message(prompt("fr")).toString().contains("English"));
+  }
+
+  @Test
+  void carriesTheFoodDatabaseAsData() {
+    var product = Product.create(UUID.randomUUID(),
+      UUID.randomUUID(), "400", "Country", "Kinder", "g", 23.5, "bar",
+      54.0, 31.0, 9.0, 560.0, 0);
+    var line = MealEstimatePrompt.create(
+      MealImages.create(List.of(MealImage.create(JPEG))), "en",
+      MealFoodDatabase.create(List.of(product), List.of())).request().toString();
+    Assertions.assertTrue(line.contains("400 | Kinder | Country | 23.5 g | 54.0 | 31.0 | 9.0 | 560.0"));
   }
 }

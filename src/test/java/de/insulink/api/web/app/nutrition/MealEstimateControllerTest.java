@@ -11,6 +11,8 @@ import de.insulink.api.nutrition.estimate.MealImages;
 import de.insulink.api.nutrition.estimate.MealPhoto;
 import de.insulink.api.nutrition.estimate.MealPhotoEstimator;
 import de.insulink.api.nutrition.estimate.MealPhotoRepository;
+import de.insulink.api.nutrition.ProductRepository;
+import de.insulink.api.nutrition.check.ProductCheckRepository;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.AppControllerTest;
 import de.insulink.api.web.AsyncEndpoint;
@@ -63,6 +65,10 @@ final class MealEstimateControllerTest {
   private MealEstimateProgress progress;
   @MockitoBean
   private MealEstimateRuns runs;
+  @MockitoBean
+  private ProductRepository productRepository;
+  @MockitoBean
+  private ProductCheckRepository productCheckRepository;
   private final MealEstimateRun run = MealEstimateRun.create("run");
 
   @BeforeEach
@@ -72,6 +78,10 @@ final class MealEstimateControllerTest {
     Mockito.when(mealPhotoRepository.save(Mockito.any()))
       .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
     estimatesToday(0L);
+    Mockito.when(productRepository.findByUserIdOrderByOrderIndex(USER_ID))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
+    Mockito.when(productCheckRepository.findByBarcodeIn(Mockito.any()))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
     Mockito.when(runs.open(Mockito.eq(USER_ID), Mockito.any())).thenReturn(run);
   }
 
@@ -82,7 +92,7 @@ final class MealEstimateControllerTest {
   }
 
   private void estimatorAnswers(CompletableFuture<MealEstimate> answer) {
-    Mockito.when(estimator.estimate(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(answer);
+    Mockito.when(estimator.estimate(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(answer);
   }
 
   private ResultActions send(byte[] image) throws Exception {
@@ -195,7 +205,7 @@ final class MealEstimateControllerTest {
         MealEstimateItem.create("Toast", 4, 100, 48, 4, 9, 260)))));
     sendBoth(JPEG, front).andExpect(jsonPath("$.name").value("Toast"));
     var images = ArgumentCaptor.forClass(MealImages.class);
-    Mockito.verify(estimator).estimate(images.capture(), Mockito.any(), Mockito.any(), Mockito.any());
+    Mockito.verify(estimator).estimate(images.capture(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
     Assertions.assertEquals(2, images.getValue().images().size());
     var saved = ArgumentCaptor.forClass(MealPhoto.class);
     Mockito.verify(mealPhotoRepository).save(saved.capture());
