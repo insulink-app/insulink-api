@@ -7,6 +7,7 @@ import de.insulink.api.inventory.InventoryItemRepository;
 import de.insulink.api.inventory.InventoryItemType;
 import de.insulink.api.inventory.PumpBrand;
 import de.insulink.api.inventory.SensorBrand;
+import de.insulink.api.database.ReplaceQueue;
 import de.insulink.api.iterator.AsyncIterator;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.request.ApiRequestBody;
@@ -93,7 +94,15 @@ public final class InventoryController extends AppRestController {
     return replace(userId, items, deliveries);
   }
 
+  /** Queued per user, so two overlapping pushes cannot store the list twice. */
   private CompletableFuture<ApiResponse> replace(
+    UUID userId, List<InventoryItem> items, List<InventoryDelivery> deliveries
+  ) {
+    return ReplaceQueue.SHARED.after(List.of(inventoryItemRepository, userId),
+      () -> replaceNow(userId, items, deliveries));
+  }
+
+  private CompletableFuture<ApiResponse> replaceNow(
     UUID userId, List<InventoryItem> items, List<InventoryDelivery> deliveries
   ) {
     return inventoryItemRepository.findByUserId(userId)

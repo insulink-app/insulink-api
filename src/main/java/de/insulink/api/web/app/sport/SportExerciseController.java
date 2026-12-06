@@ -24,7 +24,8 @@ import java.util.stream.IntStream;
 
 /**
  * The user's exercise-template library. {@code find} returns them in the user's
- * order; {@code sync} replaces the set with the app's complete current list.
+ * order; {@code sync} replaces the app's list from its oldest workout
+ * on; older workouts the app has trimmed stay.
  */
 @RestController
 public final class SportExerciseController extends AppRestController {
@@ -57,9 +58,8 @@ public final class SportExerciseController extends AppRestController {
     var userId = findUserId(request);
     var entries = ApiRequestBody.of(payload, response).getObjectList("exercises");
     var fresh = exercises(userId, entries);
-    return exerciseRepository.findByUserIdOrderByOrderIndex(userId)
-      .thenCompose(existing ->
-        SportCollection.create(exerciseRepository).replace(existing, fresh));
+    return SportCollection.create(exerciseRepository).replace(userId,
+      () -> exerciseRepository.findByUserIdOrderByOrderIndex(userId), fresh);
   }
 
   private List<SportExercise> exercises(UUID userId, List<ApiRequestBody> entries) {

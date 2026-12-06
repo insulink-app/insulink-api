@@ -176,13 +176,22 @@ final class SportLogbookControllerTest {
       saved.getValue().sets());
   }
 
+  /**
+   * The app keeps only its newest workouts, so a sync replaces the span from
+   * its oldest pushed workout on and leaves the older ones it trimmed alone.
+   */
   @Test
-  void syncDropsTheWorkoutsTheUserHadBefore() throws Exception {
+  void syncReplacesOnlyTheSpanThePushCovers() throws Exception {
     var stale = WorkoutSession.create(UUID.randomUUID(), USER_ID, "gone",
+      "app-push", 1700000000001L, "[]");
+    var trimmed = WorkoutSession.create(UUID.randomUUID(), USER_ID, "old",
       "app-push", 0L, "[]");
     Mockito.when(sessionRepository.findByUserIdOrderByStartedAt(USER_ID))
-      .thenReturn(CompletableFuture.completedFuture(List.of(stale)));
-    sync("/sport/workouts/sync/", "{\"workouts\": []}").andExpect(status().isOk());
+      .thenReturn(CompletableFuture.completedFuture(List.of(trimmed, stale)));
+    sync("/sport/workouts/sync/", """
+      {"workouts": [{"id": "new", "routine": "app-push", "started": 1700000000000,
+        "sets": []}]}""").andExpect(status().isOk());
     Mockito.verify(sessionRepository).delete(stale);
+    Mockito.verify(sessionRepository, Mockito.never()).delete(trimmed);
   }
 }

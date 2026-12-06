@@ -10,6 +10,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -50,4 +52,17 @@ public final class Meal {
   private boolean deliveredByPump;
   @Column(name = "split_of", updatable = false)
   private Long splitOf;
+
+  /**
+   * Everything the app sent for this meal, without the row's own ids, so two
+   * copies of one logged meal compare equal (see {@link MealCopies}).
+   */
+  public List<Object> content() {
+    return Arrays.asList(contentBesidesBolus(), bolus);
+  }
+
+  /** {@link #content()} without the bolus: what a later confirmed dose leaves alone. */
+  public List<Object> contentBesidesBolus() {
+    return Arrays.asList(time, carbs, glucose, entries, deliveredByPump, splitOf);
+  }
 }
