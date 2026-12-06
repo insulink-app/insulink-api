@@ -72,6 +72,7 @@ public final class ClaudeRunnerClient {
   private HttpResponse<InputStream> send(JSONObject request) throws IOException {
     var httpRequest = HttpRequest.newBuilder()
       .uri(URI.create(configuration.runnerUrl() + "/run"))
+      .timeout(Duration.ofSeconds(10))
       .header("Content-Type", "application/json")
       .header("Authorization", "Bearer " + configuration.runnerSecret())
       .POST(HttpRequest.BodyPublishers.ofString(request.toString()))

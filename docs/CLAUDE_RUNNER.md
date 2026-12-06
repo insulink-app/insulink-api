@@ -34,7 +34,17 @@ What the CLI can do:
   means no request to an internal address either. Web search runs on
   Anthropic's side.
 - `--strict-mcp-config` with no MCP config (no MCP servers),
-  `--setting-sources ""` (no settings files), `--no-session-persistence`.
+  `--setting-sources ""` (no settings files), `--no-session-persistence`,
+  `--permission-mode dontAsk` and `--permission-prompts none` (anything not
+  allowed is denied, nobody is asked), `--disable-slash-commands` (no skills,
+  no commands from text that starts with `/`).
+- stdin is never passed through. stream-json stdin also takes control
+  requests, and one of them (`mcp_set_servers`) starts an MCP server, that is
+  any command, despite `--strict-mcp-config` (checked with CLI 2.1.337).
+  `message.mjs` rebuilds the message from `text` blocks and base64 `image`
+  blocks only (at most 8) and answers `400` to anything else.
+- At most 2 runs at once (`503` beyond), the api's two queues. The CLI runs in
+  its own process group, which is killed as a whole.
 - The CLI's environment is a short allowlist (`cli.mjs`): PATH, HOME, the
   token and two switches. It never sees the runner secret.
 
@@ -60,6 +70,17 @@ verifiable on the development machine was `no-new-privileges`: there every
 container fails with `exec ...: operation not permitted` under it, a quirk of
 that host's kernel. If the runner restarts in a loop on the server with that
 message, that option is the cause.
+
+## Optional: no private egress
+
+The CLI has no tool that opens a URL, so the runner never fetches an address
+it is given. To also keep a compromised runner off the LAN and the cloud
+metadata service, drop its private traffic on the host (`DOCKER-USER` chain,
+the runner's egress subnet from `docker network inspect insulink_claude-egress`):
+
+```
+iptables -I DOCKER-USER -s <subnet> -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16 -j DROP
+```
 
 ## Shared secret
 
@@ -104,6 +125,7 @@ exits. Each value is glued to its flag with `=`, so a value that starts with
 
 - `401` no or a wrong secret, or none configured.
 - `400` the body is not a JSON object with all five fields.
+- `503` two runs are going already.
 - `413` the body is larger than 8 MB (two 2 MB photos in base64 are about 5.5 MB).
 - `GET /health` answers `200` without a secret, for the compose healthcheck.
 
@@ -128,7 +150,9 @@ the subscription's tokens.
   built by `.github/workflows/claude-runner.yml`: on a push to `main` that
   touches `claude-runner/` or the workflow, every Monday (so the CLI the
   installer fetches stays current), and by hand (`workflow_dispatch`). Pull
-  requests touching the runner only build it. Dependabot keeps the Node base
+  requests touching the runner only build it. The Node base image is pinned by digest and the CLI comes from the installer's
+  `stable` channel (`--build-arg CLAUDE_CODE_VERSION=x.y.z` pins one), checked
+  against the installer's SHA-256 manifest. Dependabot keeps the Node base
   image current.
 - The package appears on GHCR only after the first publish, that is once this
   change is merged to `main`. GHCR creates it private; make it public

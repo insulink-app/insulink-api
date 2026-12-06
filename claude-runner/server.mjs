@@ -7,12 +7,15 @@
 // every run is refused. GET /health answers 200.
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { cliArguments, runCli } from './cli.mjs';
+import { cliRun, runCli } from './cli.mjs';
 
 const PORT = 8090;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const MINIMUM_SECRET_LENGTH = 32;
+/** The api runs one estimate and one settings review at a time. */
+const MAXIMUM_RUNNING = 2;
 const SECRET = process.env.CLAUDE_RUNNER_SECRET ?? '';
+let running = 0;
 
 function digest(text) {
   return createHash('sha256').update(text).digest();
@@ -53,7 +56,10 @@ function parseObject(text) {
   }
 }
 
-/** Checks the secret, validates the run request and hands it to the CLI. */
+/**
+ * Checks the secret, validates the run request and hands it to the CLI, unless
+ * MAXIMUM_RUNNING runs are going already.
+ */
 async function handleRun(request, response) {
   if (!authorized(request)) {
     response.writeHead(401).end();
@@ -65,12 +71,19 @@ async function handleRun(request, response) {
     return;
   }
   const runRequest = parseObject(body);
-  const cliArgs = runRequest === null ? null : cliArguments(runRequest);
-  if (cliArgs === null) {
+  const run = runRequest === null ? null : cliRun(runRequest);
+  if (run === null) {
     response.writeHead(400).end();
     return;
   }
-  runCli(cliArgs, runRequest.message, response);
+  if (running >= MAXIMUM_RUNNING) {
+    response.writeHead(503).end();
+    return;
+  }
+  running += 1;
+  runCli(run, response, () => {
+    running -= 1;
+  });
 }
 
 const server = createServer((request, response) => {

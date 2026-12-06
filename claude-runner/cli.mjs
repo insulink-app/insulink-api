@@ -3,6 +3,7 @@
 // prompt pieces, never a flag, a tool or a file.
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { userMessage } from './message.mjs';
 
 const TIMEOUT_MS = 120_000;
 const WEB_SEARCH = 'WebSearch';
@@ -16,6 +17,8 @@ const FIXED_ARGUMENTS = [
   '--tools', WEB_SEARCH, '--allowedTools', WEB_SEARCH,
   `--disallowedTools=${DISALLOWED_TOOLS}`,
   '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
+  '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
+  '--disable-slash-commands',
 ];
 const TEXT_FIELDS = {
   model: '--model',
@@ -30,18 +33,18 @@ const PASSED_ENVIRONMENT = [
 ];
 
 /**
- * The CLI arguments for a run request, or null when a field is missing. Each
- * value is glued to its flag with "=", so a value starting with "--" stays a
- * value.
+ * The CLI arguments and the stdin message for a run request, or null when a
+ * field is missing or the message is not a plain user message. Each value is
+ * glued to its flag with "=", so a value starting with "--" stays a value.
  */
-export function cliArguments(request) {
+export function cliRun(request) {
   const fields = Object.entries(TEXT_FIELDS);
-  const complete = fields.every(([field]) => typeof request[field] === 'string')
-    && typeof request.message === 'object' && request.message !== null;
-  if (!complete) {
+  const message = userMessage(request.message);
+  if (message === null || !fields.every(([field]) => typeof request[field] === 'string')) {
     return null;
   }
-  return [...FIXED_ARGUMENTS, ...fields.map(([field, flag]) => `${flag}=${request[field]}`)];
+  const cliArgs = fields.map(([field, flag]) => `${flag}=${request[field]}`);
+  return { cliArgs: [...FIXED_ARGUMENTS, ...cliArgs], message };
 }
 
 function cliEnvironment() {
@@ -50,24 +53,37 @@ function cliEnvironment() {
     .map((name) => [name, process.env[name]]));
 }
 
+/** Kills the CLI and everything it started, its own process group. */
+function killGroup(cli) {
+  try {
+    process.kill(-cli.pid, 'SIGKILL');
+  } catch {
+    cli.kill('SIGKILL');
+  }
+}
+
 /**
- * Starts the CLI, writes the message to its stdin and pipes stdout into the
- * response. The CLI is killed when the caller hangs up or the timeout passes.
+ * Starts the CLI in a process group of its own, writes the message to its
+ * stdin and pipes stdout into the response. The group is killed when the
+ * caller hangs up or the timeout passes; onEnd runs once either way.
  */
-export function runCli(cliArgs, message, response) {
+export function runCli({ cliArgs, message }, response, onEnd) {
   response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
   response.flushHeaders();
   const cli = spawn('claude', cliArgs, {
-    cwd: tmpdir(), env: cliEnvironment(), stdio: ['pipe', 'pipe', 'ignore'],
+    cwd: tmpdir(), env: cliEnvironment(), stdio: ['pipe', 'pipe', 'ignore'], detached: true,
   });
-  const timer = setTimeout(() => cli.kill('SIGKILL'), TIMEOUT_MS);
-  cli.on('exit', () => clearTimeout(timer));
+  const timer = setTimeout(() => killGroup(cli), TIMEOUT_MS);
+  cli.on('close', () => clearTimeout(timer));
   cli.on('error', (error) => {
     console.error(`claude did not start: ${error.message}`);
     response.end();
   });
-  response.on('close', () => cli.kill('SIGKILL'));
-  cli.stdin.on('error', () => cli.kill('SIGKILL'));
+  response.on('close', () => {
+    killGroup(cli);
+    onEnd();
+  });
+  cli.stdin.on('error', () => killGroup(cli));
   cli.stdin.end(`${JSON.stringify(message)}\n`);
   cli.stdout.pipe(response);
 }
