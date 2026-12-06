@@ -4,14 +4,14 @@
 # image is pinned by digest (Dependabot moves it). The CLI comes from the
 # installer's "stable" channel, which the installer checks against its SHA-256
 # manifest; --build-arg CLAUDE_CODE_VERSION=x.y.z pins an exact release.
-FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS install
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS install
 ARG CLAUDE_CODE_VERSION=stable
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 USER node
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION" \
   && cp -L /home/node/.local/bin/claude /home/node/claude
 
-FROM node:24-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=install /home/node/claude /usr/local/bin/claude
