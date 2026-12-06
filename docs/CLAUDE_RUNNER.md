@@ -27,7 +27,8 @@ claude-runner --spawns--> claude -p ... --network "claude-egress"--> Anthropic
 
 What the CLI can do:
 
-- Tools: `--tools WebSearch` (the CLI adds `StructuredOutput` for
+- Tools: none (`--tools ""`) unless the request says `"web_search": true`
+  (the meal estimate), then `--tools WebSearch` (the CLI adds `StructuredOutput` for
   `--json-schema`), `--allowedTools WebSearch`, and `--disallowedTools` names
   Bash, Edit, MultiEdit, Write, Read, NotebookEdit, Glob, Grep, LS, WebFetch,
   Task, Agent, TodoWrite, KillShell and BashOutput explicitly. No WebFetch

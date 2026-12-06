@@ -14,7 +14,6 @@ const DISALLOWED_TOOLS = [
 const FIXED_ARGUMENTS = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
   '--verbose', '--include-partial-messages',
-  '--tools', WEB_SEARCH, '--allowedTools', WEB_SEARCH,
   `--disallowedTools=${DISALLOWED_TOOLS}`,
   '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
   '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
@@ -33,6 +32,17 @@ const PASSED_ENVIRONMENT = [
 ];
 
 /**
+ * WebSearch only for a request with "web_search": true, else no tool at all
+ * (the CLI still adds StructuredOutput for --json-schema).
+ */
+function toolArguments(request) {
+  if (request.web_search === true) {
+    return ['--tools', WEB_SEARCH, '--allowedTools', WEB_SEARCH];
+  }
+  return ['--tools', ''];
+}
+
+/**
  * The CLI arguments and the stdin message for a run request, or null when a
  * field is missing or the message is not a plain user message. Each value is
  * glued to its flag with "=", so a value starting with "--" stays a value.
@@ -44,7 +54,7 @@ export function cliRun(request) {
     return null;
   }
   const cliArgs = fields.map(([field, flag]) => `${flag}=${request[field]}`);
-  return { cliArgs: [...FIXED_ARGUMENTS, ...cliArgs], message };
+  return { cliArgs: [...FIXED_ARGUMENTS, ...toolArguments(request), ...cliArgs], message };
 }
 
 function cliEnvironment() {

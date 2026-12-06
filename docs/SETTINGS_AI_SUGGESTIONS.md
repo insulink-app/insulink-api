@@ -75,8 +75,8 @@ may wait, a fourth answers `1701` at once.
 The system prompt puts safety first (lows before highs), allows one change per
 block of at most 10 to 20 %, asks for no suggestion where a block has too few
 samples, compares with the app's rule-based suggestions, and treats all input
-as data. Web search is available on the runner, but the prompt tells the model
-not to use it.
+as data. The run has no tool at all: the request leaves `web_search` out, so
+the runner starts the CLI with `--tools ""`.
 
 ## Rate limit
 

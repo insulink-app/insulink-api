@@ -37,8 +37,7 @@ public final class SettingsSuggestionPrompt {
     "the block's hours when they differ) in the units above; proposed is the",
     "new value in the same unit, or null when you only point something out;",
     "reason is one or two plain sentences with the numbers that support it.",
-    "An empty suggestion list is a valid answer when the settings fit.",
-    "Do not search the web.");
+    "An empty suggestion list is a valid answer when the settings fit.");
   /**
    * The answer's shape. A text block so the key order holds: the reason comes
    * before the numbers, so the model argues before it proposes.

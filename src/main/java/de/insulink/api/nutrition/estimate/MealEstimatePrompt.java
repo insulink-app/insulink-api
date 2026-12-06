@@ -133,6 +133,7 @@ public final class MealEstimatePrompt {
     return new JSONObject()
       .put("model", MODEL)
       .put("fallback_model", FALLBACK_MODEL)
+      .put("web_search", true)
       .put("json_schema", SCHEMA)
       .put("system_prompt", SYSTEM_PROMPT)
       .put("message", message());
