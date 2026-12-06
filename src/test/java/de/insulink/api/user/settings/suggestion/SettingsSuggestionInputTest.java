@@ -1,5 +1,6 @@
 package de.insulink.api.user.settings.suggestion;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,15 @@ final class SettingsSuggestionInputTest {
     Assertions.assertEquals("de", input.locale());
     Assertions.assertEquals(0, input.deterministic().length());
     Assertions.assertEquals(4, input.data().getJSONObject("settings").getInt("insulin_duration"));
+  }
+
+  @Test
+  void theRawReadingsReachTheModel() {
+    var raw = new JSONObject().put("glucose_mgdl", new JSONArray().put(120));
+    var input = SettingsSuggestionInput.parse(body().put("raw", raw).toString())
+      .orElseThrow();
+    Assertions.assertEquals(120,
+      input.data().getJSONObject("raw").getJSONArray("glucose_mgdl").getInt(0));
   }
 
   @Test

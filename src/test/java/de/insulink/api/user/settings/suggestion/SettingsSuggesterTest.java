@@ -28,7 +28,7 @@ final class SettingsSuggesterTest {
   private ClaudeRunnerStub runner;
   private SettingsSuggester suggester;
   private final SettingsSuggestionInput input = SettingsSuggestionInput.create("de",
-    new JSONObject().put("insulin_duration", 4), new JSONObject(), new JSONObject());
+    new JSONObject().put("insulin_duration", 4), new JSONObject(), new JSONObject(), new JSONObject());
 
   @BeforeEach
   void startRunner() throws IOException {
