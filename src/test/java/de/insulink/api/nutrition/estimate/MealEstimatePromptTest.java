@@ -83,7 +83,7 @@ final class MealEstimatePromptTest {
       54.0, 31.0, 9.0, 560.0, 0);
     var line = MealEstimatePrompt.create(
       MealImages.create(List.of(MealImage.create(JPEG))), "en",
-      MealFoodDatabase.create(List.of(product))).request().toString();
-    Assertions.assertTrue(line.contains("Kinder | Country | 23.5 g | 54.0 | 31.0 | 9.0 | 560.0"));
+      MealFoodDatabase.create(List.of(product), List.of())).request().toString();
+    Assertions.assertTrue(line.contains("400 | Kinder | Country | 23.5 g | 54.0 | 31.0 | 9.0 | 560.0"));
   }
 }

@@ -176,3 +176,17 @@ someone else's photo answers `1602` exactly like one that does not exist.
 ## Sign-in token
 
 The token belongs to the runner, not the api: see `docs/CLAUDE_RUNNER.md`.
+
+## Food database and the background check
+
+The estimate carries the user's saved products (`MealFoodDatabase`, up to
+300, one line each with the barcode) and the model takes a matching entry's
+values instead of searching the web; it names the entry in the item's
+`database_barcode`. Every used product that no web check has looked at yet is
+queued on `ProductChecker` once the estimate has answered, so the lookup never
+delays a meal. The check (`ProductCheckPrompt`, text only, web search as the one
+tool) stores its answer per barcode in `nutrition_product_checks`, shared by all
+users because product facts are no personal data. From then on a found check's
+values replace the saved ones in the prompt; a check that found nothing is kept
+too, so the product is not searched again. The app's own product entry is not
+changed: the app owns those writes.

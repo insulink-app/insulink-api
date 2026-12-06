@@ -1,6 +1,7 @@
 package de.insulink.api.nutrition.estimate;
 
 import de.insulink.api.claude.ClaudeRunnerClient;
+import de.insulink.api.nutrition.check.ProductChecker;
 import lombok.RequiredArgsConstructor;
 
 import java.io.BufferedReader;
@@ -36,6 +37,7 @@ public final class MealPhotoEstimator {
   private static final int MAXIMUM_WAITING = 5;
 
   private final ClaudeRunnerClient runner;
+  private final ProductChecker checker;
   private final ExecutorService queue = new ThreadPoolExecutor(1, 1, 0,
     TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(MAXIMUM_WAITING));
 
@@ -55,18 +57,20 @@ public final class MealPhotoEstimator {
     var stream = MealEstimateStream.create(onStep);
     try {
       return CompletableFuture.supplyAsync(() -> run(prompt, stream, run), queue)
-        .thenApply(this::parse);
+        .thenApply(stdout -> parse(stdout, foods));
     } catch (RejectedExecutionException exception) {
       return CompletableFuture.failedFuture(exception);
     }
   }
 
   /**
-   * The estimate, else a {@link MealEstimateLimit} when the usage limit refused
+   * Queues a web check of every unchecked database product the estimate used,
+   * which runs after this answer. Then the estimate, else a {@link MealEstimateLimit} when the usage limit refused
    * the run, else a failure that carries what the CLI said instead.
    */
-  private MealEstimate parse(String stdout) {
+  private MealEstimate parse(String stdout, MealFoodDatabase foods) {
     var reply = MealEstimateReply.create(stdout);
+    checker.checkLater(foods.unchecked(reply.databaseBarcodes()));
     return reply.estimate()
       .orElseThrow(() -> new CompletionException(reply.limit()
         .map(IllegalStateException.class::cast)

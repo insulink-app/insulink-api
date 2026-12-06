@@ -1,6 +1,8 @@
 package de.insulink.api.web.app.nutrition;
 
+import de.insulink.api.nutrition.Product;
 import de.insulink.api.nutrition.ProductRepository;
+import de.insulink.api.nutrition.check.ProductCheckRepository;
 import de.insulink.api.nutrition.estimate.MealEstimate;
 import de.insulink.api.nutrition.estimate.MealFoodDatabase;
 import de.insulink.api.nutrition.estimate.MealEstimateLimit;
@@ -49,12 +51,14 @@ public final class MealEstimateController extends AppRestController {
   private final MealEstimateProgress progress;
   private final MealEstimateRuns runs;
   private final ProductRepository productRepository;
+  private final ProductCheckRepository productCheckRepository;
 
   private MealEstimateController(
     @Qualifier("authenticationKey") Key authenticationKey,
     UserRepository userRepository, MealPhotoEstimator estimator,
     MealPhotoRepository mealPhotoRepository, MealEstimateProgress progress,
-    MealEstimateRuns runs, ProductRepository productRepository
+    MealEstimateRuns runs, ProductRepository productRepository,
+    ProductCheckRepository productCheckRepository
   ) {
     super(authenticationKey, userRepository);
     this.estimator = estimator;
@@ -62,6 +66,7 @@ public final class MealEstimateController extends AppRestController {
     this.progress = progress;
     this.runs = runs;
     this.productRepository = productRepository;
+    this.productCheckRepository = productCheckRepository;
   }
 
   /**
@@ -97,10 +102,16 @@ public final class MealEstimateController extends AppRestController {
     return mealPhotoRepository.countByUserIdAndTakenAtGreaterThan(userId, dayAgo)
       .thenCompose(today -> today >= MAXIMUM_ESTIMATES_PER_DAY ?
         ApiResponse.error(1603, "daily limit reached").future() :
-        productRepository.findByUserIdOrderByOrderIndex(userId)
-          .thenCompose(products -> estimateMeal(userId, images,
-            body.getString("language", 2), MealFoodDatabase.create(products),
-            runId(body))));
+        foods(userId).thenCompose(foods -> estimateMeal(userId, images,
+          body.getString("language", 2), foods, runId(body))));
+  }
+
+  /** The user's products, each with the web check of its values if one ran. */
+  private CompletableFuture<MealFoodDatabase> foods(UUID userId) {
+    return productRepository.findByUserIdOrderByOrderIndex(userId)
+      .thenCompose(products -> productCheckRepository.findByBarcodeIn(
+          products.stream().map(Product::barcode).toList())
+        .thenApply(checks -> MealFoodDatabase.create(products, checks)));
   }
 
   /** The app's id for this run; empty from an app too old to cancel one. */

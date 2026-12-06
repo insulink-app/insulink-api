@@ -4,7 +4,9 @@ import de.insulink.api.claude.ClaudeReply;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 /**
  * The CLI's reply to a meal photo (see {@link ClaudeReply}): the estimate from
@@ -37,6 +39,15 @@ public final class MealEstimateReply {
       .filter(info -> info != null && "rejected".equals(info.optString("status")))
       .map(info -> new MealEstimateLimit(info.optLong("resetsAt") * 1000))
       .reduce((first, last) -> last);
+  }
+
+  /** The barcodes of the food database entries the items were taken from. */
+  public List<String> databaseBarcodes() {
+    return reply.structuredOutput().map(output -> output.optJSONArray("items"))
+      .stream().flatMap(items -> IntStream.range(0, items.length())
+        .mapToObj(index -> items.getJSONObject(index)
+          .optString("database_barcode")))
+      .filter(barcode -> !barcode.isBlank()).toList();
   }
 
   /** See {@link ClaudeReply#lastLine()}. */
