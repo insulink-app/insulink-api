@@ -4,18 +4,17 @@ import lombok.RequiredArgsConstructor;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.List;
-
 /**
- * Builds the headless Claude Code call: the command line and the one stream-json
- * user message that carries the photo over stdin.
+ * Builds the request for the claude-runner: the model, the answer's schema, the
+ * system prompt and the one stream-json user message that carries the photos
+ * over stdin.
  *
- * The CLI runs with web search as its ONLY tool, and no MCP servers, no
- * settings files and no saved session. A photo can carry text, and a prompt
- * injected that way must not be able to read the container's {@code config.ini};
- * with no file, shell or fetch tool there is nothing that reaches it. Web search
- * runs on Anthropic's side and only sees what is already in the conversation
- * (the photo and the prompt), so it opens no way to the server's secrets.
+ * The runner adds the fixed flags itself (docs/CLAUDE_RUNNER.md): web search as
+ * the CLI's ONLY tool, and no MCP servers, no settings files and no saved
+ * session. A photo can carry text, and a prompt injected that way must not
+ * reach anything; with no file, shell or fetch tool, and the CLI in a container
+ * of its own, there is nothing to reach. Web search runs on Anthropic's side and
+ * only sees what is already in the conversation (the photo and the prompt).
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class MealEstimatePrompt {
@@ -25,10 +24,8 @@ public final class MealEstimatePrompt {
    * counts pieces less reliably, which the user corrects in the app anyway.
    */
   private static final String FALLBACK_MODEL = "sonnet";
-  /** The one tool the CLI gets, both offered and pre-approved for headless use. */
-  private static final String WEB_SEARCH = "WebSearch";
   private static final String SYSTEM_PROMPT = String.join(" ",
-    "You estimate the nutrition of a meal from one photo for a diabetes diary.",
+    "You estimate the nutrition of a meal from its photos for a diabetes diary.",
     "The carbohydrates set an insulin dose, so too much is as harmful as too",
     "little. Work in three steps, in the order of the answer's fields.",
     "Step 1, visible_text: every brand, product name, size and nutrition value",
@@ -61,6 +58,11 @@ public final class MealEstimatePrompt {
     "of their own.",
     "Count only the edible part: a banana or an orange without its peel, meat",
     "or fish without bones, nothing of packaging, plates or cups.",
+    "With several photos, they are frames of one short video around the same",
+    "meal. Every piece counts once, however many frames show it. Take the area",
+    "from the frames that look down on the plate and the height from those at",
+    "an angle: how high rice, pasta or a sauce is heaped, how many slices a",
+    "stack holds, how full a glass or bowl is.",
     "Judge each weight from plates, cutlery, hands and packaging. When unsure,",
     "take the typical portion, not the largest plausible one. Typical portions:",
     "a slice of bread 45 g, a bread roll 60 g, a slice of toast 25 g, a medium",
@@ -123,29 +125,33 @@ public final class MealEstimatePrompt {
      "required": ["visible_text", "name", "items"]}
     """;
 
-  private final MealImage image;
+  private final MealImages images;
   private final String language;
 
-  /** The CLI invocation; arguments only, no shell, so nothing is interpolated. */
-  public List<String> command() {
-    return List.of("claude", "-p", "--input-format", "stream-json",
-      "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-      "--tools", WEB_SEARCH,
-      "--allowedTools", WEB_SEARCH,
-      "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
-      "--model", MODEL, "--fallback-model", FALLBACK_MODEL,
-      "--json-schema", SCHEMA, "--system-prompt", SYSTEM_PROMPT);
+  /** What the runner turns into the CLI's flags and stdin. */
+  public JSONObject request() {
+    return new JSONObject()
+      .put("model", MODEL)
+      .put("fallback_model", FALLBACK_MODEL)
+      .put("web_search", true)
+      .put("json_schema", SCHEMA)
+      .put("system_prompt", SYSTEM_PROMPT)
+      .put("message", message());
   }
 
-  /** The single user message: the JPEG as a base64 image block, then the ask. */
-  public String stdinLine() {
-    var content = new JSONArray()
-      .put(new JSONObject().put("type", "image").put("source", new JSONObject()
-        .put("type", "base64").put("media_type", "image/jpeg")
-        .put("data", image.base64())))
-      .put(new JSONObject().put("type", "text").put("text", question()));
+  /** The single user message: every JPEG as a base64 image block, then the ask. */
+  private JSONObject message() {
+    var content = new JSONArray();
+    images.images().stream().map(this::imageBlock).forEach(content::put);
+    content.put(new JSONObject().put("type", "text").put("text", question()));
     return new JSONObject().put("type", "user").put("message", new JSONObject()
-      .put("role", "user").put("content", content)) + "\n";
+      .put("role", "user").put("content", content));
+  }
+
+  private JSONObject imageBlock(MealImage image) {
+    return new JSONObject().put("type", "image").put("source", new JSONObject()
+      .put("type", "base64").put("media_type", "image/jpeg")
+      .put("data", image.base64()));
   }
 
   /** The names come back in the app's language; anything unknown is English. */

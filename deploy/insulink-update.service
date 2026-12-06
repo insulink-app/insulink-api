@@ -22,6 +22,7 @@ User=insulink
 WorkingDirectory=/home/insulink/deploy
 ExecStart=git pull --ff-only
 ExecStart=docker compose pull api
+ExecStart=docker compose pull claude-runner
 ExecStart=docker compose pull panel
 ExecStart=docker compose pull predictor
 ExecStart=docker compose pull proxy

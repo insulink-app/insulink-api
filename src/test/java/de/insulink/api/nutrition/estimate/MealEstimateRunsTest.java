@@ -1,11 +1,18 @@
 package de.insulink.api.nutrition.estimate;
 
+import de.insulink.api.claude.ClaudeRunnerStub;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * A cancel must stop exactly the run it names: the one running, the one whose
@@ -37,18 +44,46 @@ final class MealEstimateRunsTest {
   }
 
   @Test
-  void aCancelledRunNeverStartsItsProcess() {
-    var run = runs.open(userId, "queued");
-    run.cancel();
-    Assertions.assertThrows(CancellationException.class,
-      () -> run.start(new ProcessBuilder("true")));
+  void aCancelledRunNeverStartsItsProcess() throws IOException {
+    try (var runner = ClaudeRunnerStub.start()) {
+      var run = runs.open(userId, "queued");
+      run.cancel();
+      Assertions.assertThrows(CancellationException.class,
+        () -> run.start(runner.client(), new JSONObject()));
+      Assertions.assertTrue(runner.receivedPaths().isEmpty());
+    }
   }
 
   @Test
-  void aCancelKillsTheRunningProcess() throws IOException, InterruptedException {
-    var run = runs.open(userId, "running");
-    var process = run.start(new ProcessBuilder("sleep", "30"));
-    run.cancel();
-    Assertions.assertNotEquals(0, process.waitFor());
+  void aCancelHangsUpOnTheRunner() throws IOException, InterruptedException {
+    try (var runner = ClaudeRunnerStub.start()) {
+      runner.holdOpen(true);
+      var run = runs.open(userId, "running");
+      run.start(runner.client(), new JSONObject()).read();
+      run.cancel();
+      Assertions.assertTrue(runner.hungUp());
+    }
+  }
+
+  /** A blocked read of the output must end once the run is stopped. */
+  @Test
+  void stoppingEndsTheReadOfTheOutput() throws Exception {
+    try (var runner = ClaudeRunnerStub.start()) {
+      runner.holdOpen(true);
+      var run = runs.open(userId, "slow");
+      var output = run.start(runner.client(), new JSONObject());
+      var reading = CompletableFuture.runAsync(() -> drain(output));
+      run.stop();
+      Assertions.assertThrows(Exception.class,
+        () -> reading.get(5, TimeUnit.SECONDS));
+    }
+  }
+
+  private void drain(InputStream output) {
+    try {
+      output.transferTo(OutputStream.nullOutputStream());
+    } catch (IOException exception) {
+      throw new UncheckedIOException(exception);
+    }
   }
 }

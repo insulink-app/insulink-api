@@ -1,16 +1,28 @@
 # Meal photo estimate
 
-`POST /v1/nutrition/estimate/` takes a meal photo and answers with Claude's
-estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
+`POST /v1/nutrition/estimate/` takes one or two photos of a meal and answers
+with Claude's estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
 `kcal` (totals, not per 100 g), `items` (the same six fields for every food on
 the plate; the totals are their sums), and the `photo_id` of the stored photo.
 
 ```json
-{ "image": "<base64 JPEG>", "language": "de", "run_id": "<app-chosen id>" }
+{ "images": ["<base64 JPEG>", "<base64 JPEG>", "..."],
+  "language": "de", "run_id": "<app-chosen id>" }
 ```
 
-Errors: `1600` the image is not a JPEG of at most 2 MB, `1601` no estimate came
-back (CLI missing, token expired, usage limit, timeout after 120 s), `1603` the
+`images` holds one to six views of the same plate. A tap on the app's shutter
+takes one photo; holding it records a short video, and the app sends five
+frames spread over it (the whole video is not uploaded). All go to the model in
+one run, which costs no more calls on the subscription. More than one view is
+the single largest gain the literature reports for photo estimates: a view from
+above gives the area, one at an angle the height of a heap, the slices in a
+stack and the fill level of a glass. The prompt says every piece counts once, however many
+photos show it, so a piece seen twice is not counted twice. An app that still
+sends a single `image` is served as before. Only the first image is
+stored; it is the one the meal log shows.
+
+Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than six, `1601` no estimate came
+back (runner unreachable, token expired, usage limit, timeout after 120 s), `1603` the
 day's 30 estimates are used up, `1604` the app called the run off, `1605` the
 subscription's usage limit refused the run, with `resets_at` (epoch ms) when it
 frees up again. The CLI reports that in its stream as a `rate_limit_event`
@@ -25,20 +37,26 @@ confirmed. The meal is logged with the estimate as an entry carrying `photo_id`.
 
 ## How it runs
 
-The api container ships the Claude Code CLI. `MealPhotoEstimator` starts it per
-photo, one run at a time:
+The Claude Code CLI runs in its own container, `claude-runner`, which also
+holds the sign-in token (`docs/CLAUDE_RUNNER.md`). `MealPhotoEstimator` asks it
+over HTTP per photo, one run at a time, with the model (`opus`, fallback
+`sonnet`), the answer's schema, the system prompt and the photo message
+(`MealEstimatePrompt.request`). The runner adds the fixed flags and streams the
+CLI's stdout back:
 
 ```
 claude -p --input-format stream-json --output-format stream-json --verbose \
   --include-partial-messages \
-  --tools WebSearch --allowedTools WebSearch --strict-mcp-config --setting-sources "" --no-session-persistence \
-  --model opus --fallback-model sonnet --json-schema <schema> \
-  --system-prompt <prompt>
+  --tools WebSearch --allowedTools WebSearch --disallowedTools=Bash,Edit,... \
+  --strict-mcp-config --setting-sources "" --no-session-persistence \
+  --model=opus --fallback-model=sonnet --json-schema=<schema> \
+  --system-prompt=<prompt>
 ```
 
 - The photo goes in as a base64 image block over **stdin**, never as a file.
-- **Web search is the only tool.** A photo can carry text; a prompt injected
-  that way has no file, shell or fetch tool, so it cannot read `config.ini`.
+- **Web search is the only tool**, fixed in the runner, not chosen by the api.
+  A photo can carry text; a prompt injected that way has no file, shell or
+  fetch tool, and the runner's container holds no `config.ini` to read anyway.
   The search runs on Anthropic's side and only sees what is already in the
   conversation (the photo and the prompt), so it reaches no server secret. The
   worst an injected search can do is waste a query or skew the numbers, which
@@ -94,7 +112,7 @@ piece weights from memory drift (a bar, a pack of biscuits), and a wrong piece
 weight multiplies through every counted piece.
 
 A run takes about 5 to 20 seconds, 30 to 60 with a lookup. Every timeout on the
-way is sized for that: the CLI is killed after 120 s, Spring's async request
+way is sized for that: the CLI is stopped after 120 s (by the api and by the runner), Spring's async request
 timeout is 150 s, nginx reads for 150 s, and the app waits 160 s.
 
 ## Progress
@@ -103,12 +121,22 @@ timeout is 150 s, nginx reads for 150 s, and the app waits 160 s.
 estimate is at, for the app to poll while it shows "Analysing":
 
 ```json
-{ "success": true, "step": "searching", "detail": "Kinder Country 23.5 g nutrition" }
+{ "success": true, "step": "searching", "detail": "Kinder Country 23.5 g nutrition",
+  "elapsed_ms": 4100, "expected_ms": 41000 }
 ```
+
+`elapsed_ms` runs from the run's first step, `expected_ms` is the median of the
+last 20 successful runs (`MealEstimateDurations`), kept apart for runs with and
+without a web search, since a lookup roughly triples a run. Once a run searches,
+its expected duration switches to the searched median. Before any run finished
+it is 15 s, or 45 s with a search. The app turns the two into a progress bar
+and an "about 8 s left"; failed and cancelled runs teach nothing. The medians
+live in memory and start over with the api.
 
 `step` is `looking` (from the start), `searching` (a web search, the query as
 `detail`) or `estimating` (one food, its name as `detail`). No step once the run
-is over. `MealEstimateStream` reads them off the CLI's stdout line by line:
+is over. `MealEstimateStream` reads them off the CLI's stdout line by line as the
+runner streams it:
 the search from the complete assistant message, the foods from the answer's
 JSON pieces (`--include-partial-messages`), each once its name is fully
 written. The model works the same as before, so this costs no tokens and no
@@ -122,13 +150,14 @@ user's run off. The app sends it when the user takes a new photo or leaves the
 camera while the estimate still runs. Dropping the request alone is not enough:
 the CLI would keep running and spend the subscription's tokens on an answer
 nobody reads. So `MealEstimateRuns` keeps each user's running
-`MealEstimateRun`, and a cancel kills its CLI process (`destroyForcibly`), which
-also ends the model's stream on Anthropic's side. Tokens already used stay used.
+`MealEstimateRun`, and a cancel closes its stream from the runner; the runner
+sees the hang-up and kills the CLI, which also ends the model's stream on
+Anthropic's side. Tokens already used stay used.
 
 - The cancel names its run, so a late one can never kill the next photo's run.
 - A cancel that comes before its run is opened (the upload finished just as the
   user left) is kept, and the run is cancelled as it opens.
-- A run still queued behind another never starts its process.
+- A run still queued behind another never reaches the runner.
 - The cancelled request answers `1604`, logged as no failure, and keeps no photo.
 
 ## Storage
@@ -146,18 +175,4 @@ someone else's photo answers `1602` exactly like one that does not exist.
 
 ## Sign-in token
 
-The CLI uses a Claude subscription through a long-lived OAuth token:
-
-1. On any machine with a browser: `claude setup-token`, sign in, copy the token.
-2. On the server, next to `docker-compose.yml`, put it in `.env` (not committed):
-   ```
-   CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...
-   ```
-3. `docker compose up -d --build api`.
-
-The token lasts about a year. When estimates start failing with `1601`, run step
-1 again and replace the line in `.env`, then `docker compose up -d api`.
-
-A subscription is meant for personal use. A deployment that serves other people
-should use an API key (`ANTHROPIC_API_KEY`) instead; the CLI picks that up the
-same way.
+The token belongs to the runner, not the api: see `docs/CLAUDE_RUNNER.md`.

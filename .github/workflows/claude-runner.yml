@@ -1,0 +1,75 @@
+name: Claude runner image
+
+# Publishes ghcr.io/insulink-app/insulink-claude-runner, the container that runs
+# the headless Claude Code CLI for the api (docs/CLAUDE_RUNNER.md). The server
+# pulls it on the same timer as the api (docs/AUTO_DEPLOY.md).
+#
+# Built when claude-runner/ changes on main, and every Monday so the CLI the
+# installer fetches stays current even when nothing here changed. A pull
+# request touching the runner only builds it. workflow_dispatch publishes by
+# hand from main.
+on:
+  push:
+    branches: [ "main" ]
+    paths: [ "claude-runner/**", ".github/workflows/claude-runner.yml" ]
+  pull_request:
+    branches: [ "main" ]
+    paths: [ "claude-runner/**", ".github/workflows/claude-runner.yml" ]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # A pull request only builds, with a read-only token.
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: claude-runner
+          push: false
+
+  # Pushes only from main, never from a pull request: fork PRs must not reach
+  # the registry, and only what landed on main gets deployed. The only job
+  # that may write packages.
+  image:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: claude-runner
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/insulink-claude-runner:latest
+            ghcr.io/${{ github.repository_owner }}/insulink-claude-runner:sha-${{ github.sha }}
