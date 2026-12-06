@@ -20,7 +20,8 @@ public final class SettingsSuggestion {
   public static final double MAXIMUM_CHANGE = 0.2;
   private static final int MAXIMUM_REASON_LENGTH = 1000;
   private static final Set<String> SETTINGS =
-    Set.of("basal", "carb_ratio", "correction_factor", "target", "other");
+    Set.of("basal", "carb_ratio", "correction_factor", "insulin_duration",
+      "target", "other");
   private static final Set<String> BLOCKS =
     Set.of("night", "morning", "midday", "evening");
 

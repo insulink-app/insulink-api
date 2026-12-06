@@ -12,7 +12,7 @@ import java.util.Optional;
 /**
  * What the app sends for a settings review: {@code locale}, its current
  * {@code settings}, the per time block {@code stats} it computed and its own
- * {@code deterministic} suggestions. Only read, passed on to the model and
+ * {@code deterministic} suggestions and the {@code raw} readings and meals. Only read, passed on to the model and
  * forgotten; nothing of it is stored.
  */
 @Getter
@@ -25,11 +25,12 @@ public final class SettingsSuggestionInput {
   private final JSONObject settings;
   private final JSONObject stats;
   private final JSONObject deterministic;
+  private final JSONObject raw;
 
   /**
    * The input, or empty for a body over {@link #MAXIMUM_BYTES}, one that is not
    * JSON, or one without {@code settings} and {@code stats} objects. A locale
-   * other than {@code de} reads as {@code en}; {@code deterministic} is optional.
+   * other than {@code de} reads as {@code en}; {@code deterministic} and {@code raw} are optional.
    */
   public static Optional<SettingsSuggestionInput> parse(String payload) {
     if (payload.getBytes(StandardCharsets.UTF_8).length > MAXIMUM_BYTES) {
@@ -50,7 +51,8 @@ public final class SettingsSuggestionInput {
     }
     var locale = "de".equals(body.optString("locale")) ? "de" : "en";
     var deterministic = body.optJSONObject("deterministic", new JSONObject());
-    return Optional.of(create(locale, settings, stats, deterministic));
+    var raw = body.optJSONObject("raw", new JSONObject());
+    return Optional.of(create(locale, settings, stats, deterministic, raw));
   }
 
   /** The data part of the model's message, as one JSON document. */
@@ -58,6 +60,7 @@ public final class SettingsSuggestionInput {
     return new JSONObject()
       .put("settings", settings)
       .put("stats", stats)
-      .put("deterministic", deterministic);
+      .put("deterministic", deterministic)
+      .put("raw", raw);
   }
 }
