@@ -26,7 +26,8 @@ final class MealEstimatePromptTest {
   void theRequestCarriesThePromptPiecesAndNoFlags() {
     var request = prompt("de").request();
     Assertions.assertEquals(
-      Set.of("model", "fallback_model", "json_schema", "system_prompt", "message"),
+      Set.of("model", "fallback_model", "json_schema", "system_prompt", "message",
+        "web_search"),
       request.keySet());
     Assertions.assertEquals("opus", request.getString("model"));
     Assertions.assertEquals("sonnet", request.getString("fallback_model"));
