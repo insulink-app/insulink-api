@@ -2,6 +2,7 @@ package de.insulink.api.nutrition.check;
 
 import de.insulink.api.claude.ClaudeRunnerClient;
 import de.insulink.api.nutrition.Product;
+import de.insulink.api.nutrition.ProductRepository;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -24,16 +25,25 @@ final class ProductCheckerTest {
     Mockito.when(runner.complete(Mockito.any())).thenReturn(RESULT);
     Mockito.when(repository.save(Mockito.any()))
       .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
+    var products = Mockito.mock(ProductRepository.class);
     var product = Product.create(UUID.randomUUID(), UUID.randomUUID(), "4008400",
       "Country", "Kinder", "g", 23.5, "bar", 54.0, 31.0, 9.0, 560.0, 0);
+    Mockito.when(products.findByBarcode("4008400"))
+      .thenReturn(CompletableFuture.completedFuture(List.of(product)));
+    Mockito.when(products.save(Mockito.any()))
+      .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
 
-    ProductChecker.create(runner, repository).checkLater(List.of(product));
+    ProductChecker.create(runner, repository, products).checkLater(List.of(product));
 
     var saved = ArgumentCaptor.forClass(ProductCheck.class);
     Mockito.verify(repository, Mockito.timeout(2000)).save(saved.capture());
     Assertions.assertEquals("4008400", saved.getValue().barcode());
     Assertions.assertTrue(saved.getValue().found());
     Assertions.assertEquals(58.0, saved.getValue().carbs());
+    var updated = ArgumentCaptor.forClass(Product.class);
+    Mockito.verify(products, Mockito.timeout(2000)).save(updated.capture());
+    Assertions.assertEquals(product.id(), updated.getValue().id());
+    Assertions.assertEquals(58.0, updated.getValue().carbs());
   }
 
   @Test

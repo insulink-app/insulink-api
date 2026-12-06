@@ -188,5 +188,8 @@ delays a meal. The check (`ProductCheckPrompt`, text only, web search as the one
 tool) stores its answer per barcode in `nutrition_product_checks`, shared by all
 users because product facts are no personal data. From then on a found check's
 values replace the saved ones in the prompt; a check that found nothing is kept
-too, so the product is not searched again. The app's own product entry is not
-changed: the app owns those writes.
+too, so the product is not searched again. A found check also writes its values
+into every saved product with that barcode (`Product.checked`, same row id); the
+app adopts them with its next pull of the product list and pushes them back
+with its next sync. It is applied once, so a value the user corrects afterwards
+stays.

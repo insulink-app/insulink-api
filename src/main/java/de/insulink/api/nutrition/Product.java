@@ -16,7 +16,8 @@ import java.util.UUID;
  * A product in the user's food database with its per-100 g/ml nutrition, keyed
  * for the app by {@code barcode}. {@code serving} is the natural serving size in
  * the product's unit (nullable). {@code orderIndex} preserves the user's order
- * across the round trip. Synced replace-all like the meals.
+ * across the round trip. Synced replace-all like the meals; the nutrition is
+ * the one part the server writes too, after a web check ({@link #checked}).
  */
 @Entity
 @Table(name = "nutrition_products")
@@ -42,14 +43,24 @@ public final class Product {
   private Double serving;
   @Column(name = "serving_label", nullable = false, updatable = false)
   private String servingLabel;
-  @Column(name = "carbs", nullable = false, updatable = false)
+  @Column(name = "carbs", nullable = false)
   private double carbs;
-  @Column(name = "fat", nullable = false, updatable = false)
+  @Column(name = "fat", nullable = false)
   private double fat;
-  @Column(name = "protein", nullable = false, updatable = false)
+  @Column(name = "protein", nullable = false)
   private double protein;
-  @Column(name = "kcal", nullable = false, updatable = false)
+  @Column(name = "kcal", nullable = false)
   private double kcal;
   @Column(name = "order_index", nullable = false, updatable = false)
   private int orderIndex;
+
+  /**
+   * This product with nutrition per 100 g or ml a web check confirmed, same id,
+   * so saving it updates the row and the app adopts it on its next pull.
+   */
+  public Product checked(double checkedCarbs, double checkedFat,
+    double checkedProtein, double checkedKcal) {
+    return create(id, userId, barcode, name, brand, unit, serving, servingLabel,
+      checkedCarbs, checkedFat, checkedProtein, checkedKcal, orderIndex);
+  }
 }

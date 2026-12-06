@@ -13,4 +13,7 @@ public interface ProductRepository
   extends UserOwnedRepository<Product, UUID> {
   @Async
   CompletableFuture<List<Product>> findByUserIdOrderByOrderIndex(UUID userId);
+
+  @Async
+  CompletableFuture<List<Product>> findByBarcode(String barcode);
 }

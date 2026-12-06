@@ -3,6 +3,7 @@ package de.insulink.api.nutrition.check;
 import de.insulink.api.claude.ClaudeReply;
 import de.insulink.api.claude.ClaudeRunnerClient;
 import de.insulink.api.nutrition.Product;
+import de.insulink.api.nutrition.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
  * the estimate has answered, so the lookup never delays a meal. One check at a
  * time on its own thread; a product already queued or running is not queued
  * twice, and a full queue drops the rest until the next estimate asks again.
+ * A found product's values go into the users' saved products as well.
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class ProductChecker {
@@ -31,6 +33,7 @@ public final class ProductChecker {
 
   private final ClaudeRunnerClient runner;
   private final ProductCheckRepository repository;
+  private final ProductRepository products;
   private final ExecutorService queue = new ThreadPoolExecutor(1, 1, 0,
     TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(MAXIMUM_WAITING));
   private final Set<String> pending = ConcurrentHashMap.newKeySet();
@@ -54,11 +57,26 @@ public final class ProductChecker {
     try {
       var stdout = runner.complete(ProductCheckPrompt.create(product).request());
       ClaudeReply.create(stdout).structuredOutput()
-        .ifPresent(output -> repository.save(result(product, output)).join());
+        .map(output -> result(product, output))
+        .ifPresent(this::keep);
     } catch (IOException | RuntimeException failure) {
       LOGGER.warn("Product check failed for {}", product.barcode(), failure);
     } finally {
       pending.remove(product.barcode());
+    }
+  }
+
+  /**
+   * Stores the check and, when it found the product, writes its values into
+   * every saved product with that barcode, which the apps then pull.
+   */
+  private void keep(ProductCheck check) {
+    repository.save(check).join();
+    if (check.found()) {
+      products.findByBarcode(check.barcode()).join().stream()
+        .map(product -> product.checked(check.carbs(), check.fat(),
+          check.protein(), check.kcal()))
+        .forEach(product -> products.save(product).join());
     }
   }
 
