@@ -47,10 +47,11 @@ public final class MealPhotoEstimator {
    * a queued photo from starting, and fails the future.
    */
   public CompletableFuture<MealEstimate> estimate(
-    MealImages images, String language, MealEstimateRun run,
+    MealImages images, String language, MealFoodDatabase foods,
+    MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
-    var prompt = MealEstimatePrompt.create(images, language);
+    var prompt = MealEstimatePrompt.create(images, language, foods);
     var stream = MealEstimateStream.create(onStep);
     try {
       return CompletableFuture.supplyAsync(() -> run(prompt, stream, run), queue)
