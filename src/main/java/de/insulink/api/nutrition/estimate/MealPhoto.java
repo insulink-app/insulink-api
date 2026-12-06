@@ -62,7 +62,7 @@ public final class MealPhoto {
 
   /**
    * The record for a meal's photos and the estimate they produced. Only the
-   * first, the view from above, is kept: it is the one the meal log shows.
+   * first is kept: it is the one the meal log shows.
    */
   public static MealPhoto of(UUID id, UUID userId, MealImages images,
     MealEstimate estimate) {
