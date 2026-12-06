@@ -25,8 +25,6 @@ import java.util.function.Supplier;
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class UserCollection<T> {
-  private static final ReplaceQueue QUEUE = ReplaceQueue.create();
-
   private final UserOwnedRepository<T, UUID> repository;
 
   public CompletableFuture<ApiResponse> replace(UUID userId, List<T> fresh) {
@@ -40,7 +38,7 @@ public final class UserCollection<T> {
   public CompletableFuture<ApiResponse> replace(
     UUID userId, Supplier<CompletableFuture<?>> clear, List<T> fresh
   ) {
-    return QUEUE.after(List.of(repository, userId), () -> replaceNow(clear, fresh));
+    return ReplaceQueue.SHARED.after(List.of(repository, userId), () -> replaceNow(clear, fresh));
   }
 
   private CompletableFuture<ApiResponse> replaceNow(

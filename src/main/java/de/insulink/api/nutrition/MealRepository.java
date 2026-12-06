@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -28,5 +29,17 @@ public interface MealRepository extends UserOwnedRepository<Meal, UUID> {
   @Query("delete from Meal meal where meal.userId = :userId and meal.time >= :since")
   CompletableFuture<Integer> deleteOfUserSince(
     @Param("userId") UUID userId, @Param("since") long since
+  );
+
+  /**
+   * Deletes the user's meals logged at exactly one of {@code times}: the meals
+   * a sync that names its deletions replaces, and nothing else.
+   */
+  @Async
+  @Modifying
+  @Transactional
+  @Query("delete from Meal meal where meal.userId = :userId and meal.time in :times")
+  CompletableFuture<Integer> deleteOfUserAtTimes(
+    @Param("userId") UUID userId, @Param("times") Collection<Long> times
   );
 }

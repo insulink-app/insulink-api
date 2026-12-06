@@ -15,7 +15,10 @@ import java.util.function.Supplier;
  * which holds for the single API instance the compose file runs.
  */
 @NoArgsConstructor(staticName = "create")
-final class ReplaceQueue {
+public final class ReplaceQueue {
+  /** The one queue every replace-all sync of this process goes through. */
+  public static final ReplaceQueue SHARED = create();
+
   private final Map<Object, CompletableFuture<?>> tails = new ConcurrentHashMap<>();
 
   /**
@@ -23,7 +26,7 @@ final class ReplaceQueue {
    * has finished, whether that one succeeded or not, and hands back its
    * outcome. The key is dropped again once nothing is queued behind it.
    */
-  synchronized <R> CompletableFuture<R> after(
+  public synchronized <R> CompletableFuture<R> after(
     Object key, Supplier<CompletableFuture<R>> replace
   ) {
     var previous = tails.getOrDefault(key, CompletableFuture.completedFuture(null));

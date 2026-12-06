@@ -164,9 +164,11 @@ final class SportMeasurementControllerTest {
   @Test
   void syncStoresATrainingWithItsTrackAndReplacesTheOldOnes() throws Exception {
     var stale = CardioTraining.create(UUID.randomUUID(), USER_ID, "gone", "running",
+      1700000000000L, 0L, 0.0, false, "[]");
+    var trimmed = CardioTraining.create(UUID.randomUUID(), USER_ID, "old", "running",
       0L, 0L, 0.0, false, "[]");
     Mockito.when(trainingRepository.findByUserIdOrderByStartedAt(USER_ID))
-      .thenReturn(CompletableFuture.completedFuture(List.of(stale)));
+      .thenReturn(CompletableFuture.completedFuture(List.of(trimmed, stale)));
     endpoint.call(post("/sport/trainings/sync/")
         .header("Authorization", TestAuthentication.bearer(USER_ID))
         .contentType(MediaType.APPLICATION_JSON)
@@ -178,6 +180,7 @@ final class SportMeasurementControllerTest {
           ]}"""))
       .andExpect(jsonPath("$.success").value(true));
     Mockito.verify(trainingRepository).delete(stale);
+    Mockito.verify(trainingRepository, Mockito.never()).delete(trimmed);
     var saved = ArgumentCaptor.forClass(CardioTraining.class);
     Mockito.verify(trainingRepository).save(saved.capture());
     Assertions.assertEquals(USER_ID, saved.getValue().userId());

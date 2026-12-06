@@ -23,8 +23,8 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * The user's endurance trainings. {@code find} returns them oldest first with
- * their route; {@code sync} replaces the set with the app's complete current
- * list.
+ * their route; {@code sync} replaces the app's list from its oldest training on;
+ * older trainings the app has trimmed stay.
  */
 @RestController
 public final class CardioTrainingController extends AppRestController {
@@ -57,9 +57,9 @@ public final class CardioTrainingController extends AppRestController {
     var userId = findUserId(request);
     var fresh = ApiRequestBody.of(payload, response).getObjectList("trainings")
       .stream().map(entry -> training(userId, entry)).toList();
-    return trainingRepository.findByUserIdOrderByStartedAt(userId)
-      .thenCompose(existing ->
-        SportCollection.create(trainingRepository).replace(existing, fresh));
+    return SportCollection.create(trainingRepository).replaceSpan(userId,
+      () -> trainingRepository.findByUserIdOrderByStartedAt(userId), fresh,
+      CardioTraining::startedAt);
   }
 
   private CardioTraining training(UUID userId, ApiRequestBody entry) {

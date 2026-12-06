@@ -15,14 +15,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
@@ -54,6 +55,8 @@ final class MealSyncTest {
   void stubRepository() {
     Mockito.when(mealRepository.deleteOfUserSince(Mockito.eq(USER_ID), Mockito.anyLong()))
       .thenReturn(CompletableFuture.completedFuture(0));
+    Mockito.when(mealRepository.deleteOfUserAtTimes(Mockito.eq(USER_ID), Mockito.any()))
+      .thenReturn(CompletableFuture.completedFuture(0));
     Mockito.when(deliveryRepository.findByUserIdOrderByDeliveredAt(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(List.of()));
     Mockito.when(mealRepository.save(Mockito.any()))
@@ -66,11 +69,29 @@ final class MealSyncTest {
   }
 
   private void sync(String... meals) throws Exception {
-    AsyncEndpoint.on(mockMvc).call(post("/nutrition/meals/sync/")
+    post("{\"meals\": [" + String.join(",", meals) + "]}");
+  }
+
+  private void post(String body) throws Exception {
+    AsyncEndpoint.on(mockMvc).call(MockMvcRequestBuilders.post("/nutrition/meals/sync/")
         .header("Authorization", TestAuthentication.bearer(USER_ID))
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"meals\": [" + String.join(",", meals) + "]}"))
+        .contentType(MediaType.APPLICATION_JSON).content(body))
       .andExpect(jsonPath("$.success").value(true));
+  }
+
+  @Test
+  void aPushNamingItsDeletionsReplacesOnlyTheNamedMeals() throws Exception {
+    post("{\"meals\": [" + LUNCH + "], \"removed\": [1795940000000]}");
+    Mockito.verify(mealRepository).deleteOfUserAtTimes(USER_ID,
+      Set.of(1795950000000L, 1795940000000L));
+    Mockito.verify(mealRepository, Mockito.never())
+      .deleteOfUserSince(Mockito.any(), Mockito.anyLong());
+  }
+
+  @Test
+  void deletingTheLastMealReachesTheAccount() throws Exception {
+    post("{\"meals\": [], \"removed\": [1795950000000]}");
+    Mockito.verify(mealRepository).deleteOfUserAtTimes(USER_ID, Set.of(1795950000000L));
   }
 
   @Test

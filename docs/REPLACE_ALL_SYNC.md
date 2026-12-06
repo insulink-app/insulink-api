@@ -38,14 +38,34 @@ list itself, and the next overlap doubled it again.
   that push the duplicate rows stay in the table (anything reading
   `nutrition_meals` directly still sees them).
 
-## Meals: only the span the push covers
+## Meals: only what the push names
 
-The app keeps only its newest 200 meals and trims the rest on the next logged
-meal. A replace-all push of that list deleted every older meal on the account.
-A meal sync therefore deletes only from the oldest pushed meal on
-(`MealRepository.deleteOfUserSince`) and keeps everything older. An empty push
-deletes nothing, so a phone that lost its log cannot wipe the account's.
+The app keeps only its newest 200 meals. A replace-all push of that list
+deleted every older meal on the account. Current app builds therefore send
+`removed`, the log times of meals deleted on the phone that the account has
+not confirmed yet, next to `meals`. With `removed` present the sync deletes
+exactly the meals at the pushed times and the removed times
+(`MealRepository.deleteOfUserAtTimes`) and inserts the pushed ones. Nothing
+else is touched, so neither the cap nor a stale second device can delete
+history, while deleting any meal, the oldest or the last one included, still
+reaches the account. The app drops the keys once a push carrying them is
+accepted, and leaves them out of a pull so a deletion cannot merge back.
 
-Cost: deleting the very oldest meal the phone holds does not reach the account
-(it lies outside the next push's span) and comes back on the next pull, and
-deleting the last remaining meal does not reach it either.
+Older app builds send no `removed`: their sync deletes only from the oldest
+pushed meal on (`deleteOfUserSince`), and an empty push deletes nothing. For
+them deleting the very oldest or last meal does not reach the account.
+
+## Workouts and trainings
+
+The app caps its logbook and its cardio trainings at 500 each (auto-detected
+trainings reach that within months). Their syncs run through the same
+`ReplaceQueue` and replace only the rows from the oldest pushed start on, so the
+trimmed ones stay. Exercises and routines are not capped and stay replace-all,
+queued as well.
+
+## Not transactional
+
+Delete and inserts are separate async steps. A failure in between answers the
+push with an error; the app keeps its ledger mark, merges on the next pull and
+pushes again. With named meal replaces the phone always holds what was deleted,
+so that retry restores it.

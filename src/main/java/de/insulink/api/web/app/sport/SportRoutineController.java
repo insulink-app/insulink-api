@@ -25,7 +25,8 @@ import java.util.stream.IntStream;
 
 /**
  * The user's routine templates. {@code find} returns them in order with their
- * items; {@code sync} replaces the set with the app's complete current list.
+ * items; {@code sync} replaces the app's list from its oldest workout
+ * on; older workouts the app has trimmed stay.
  */
 @RestController
 public final class SportRoutineController extends AppRestController {
@@ -59,9 +60,8 @@ public final class SportRoutineController extends AppRestController {
     var entries = ApiRequestBody.of(payload, response).getObjectList("routines");
     var fresh = IntStream.range(0, entries.size())
       .mapToObj(index -> routine(userId, entries.get(index), index)).toList();
-    return routineRepository.findByUserIdOrderByOrderIndex(userId)
-      .thenCompose(existing ->
-        SportCollection.create(routineRepository).replace(existing, fresh));
+    return SportCollection.create(routineRepository).replace(userId,
+      () -> routineRepository.findByUserIdOrderByOrderIndex(userId), fresh);
   }
 
   private SportRoutine routine(UUID userId, ApiRequestBody entry, int index) {

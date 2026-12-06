@@ -21,14 +21,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Key;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
  * The user's meal log. {@code find} returns the meals oldest first; {@code sync}
- * replaces the span the app's list covers, from its oldest meal on, so the
+ * replaces the meals the app names (its meals plus the {@code removed} log
+ * times), or for older app builds the span from its oldest meal on, so the
  * older meals the app no longer holds stay. Both pass the meals through
  * {@link MealCopies}, so an account doubled by earlier overlapping syncs is
  * read back clean and stored clean on the app's next push.
@@ -66,15 +69,41 @@ public final class MealController extends AppRestController {
     HttpServletResponse response
   ) {
     var userId = findUserId(request);
-    var fresh = ApiRequestBody.of(payload, response).getObjectList("meals")
+    var body = ApiRequestBody.of(payload, response);
+    var fresh = body.getObjectList("meals")
       .stream().map(entry -> meal(userId, entry)).toList();
     return deliveryRepository.findByUserIdOrderByDeliveredAt(userId)
       .thenApply(deliveries -> MealCopies.create(deliveries).collapse(fresh))
-      .thenCompose(kept -> replaceSpan(userId, kept));
+      .thenCompose(kept -> body.has("removed")
+        ? replaceNamed(userId, kept, removedTimes(body)) : replaceSpan(userId, kept));
   }
 
   /**
-   * Replaces the user's meals from the oldest pushed one on. An empty push
+   * Replaces exactly the meals the push names: the times it holds plus the
+   * times it reports deleted ({@code removed}). Nothing else is touched, so a
+   * phone holding only its newest meals, or a stale one, cannot delete history.
+   */
+  private CompletableFuture<ApiResponse> replaceNamed(
+    UUID userId, List<Meal> kept, Set<Long> removed
+  ) {
+    var named = new HashSet<>(removed);
+    kept.forEach(meal -> named.add(meal.time()));
+    return UserCollection.create(mealRepository).replace(userId,
+      () -> mealRepository.deleteOfUserAtTimes(userId, named), kept);
+  }
+
+  private Set<Long> removedTimes(ApiRequestBody body) {
+    var removed = body.raw().getJSONArray("removed");
+    var times = new HashSet<Long>();
+    for (var index = 0; index < removed.length(); index++) {
+      times.add(removed.getLong(index));
+    }
+    return times;
+  }
+
+  /**
+   * Replaces the user's meals from the oldest pushed one on, for app builds
+   * that do not send {@code removed} yet. An empty push
    * deletes nothing: it cannot say which span it covers, and a phone that has
    * lost its log must not wipe the account's.
    */

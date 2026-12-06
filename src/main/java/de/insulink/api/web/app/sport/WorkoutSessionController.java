@@ -25,7 +25,8 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * The user's completed workouts (logbook). {@code find} returns them oldest
- * first; {@code sync} replaces the set with the app's complete current list.
+ * first; {@code sync} replaces the app's list from its oldest workout
+ * on; older workouts the app has trimmed stay.
  */
 @RestController
 public final class WorkoutSessionController extends AppRestController {
@@ -59,9 +60,9 @@ public final class WorkoutSessionController extends AppRestController {
     var fresh = deduplicated(ApiRequestBody.of(payload, response)
       .getObjectList("workouts").stream()
       .map(entry -> session(userId, entry)).toList());
-    return sessionRepository.findByUserIdOrderByStartedAt(userId)
-      .thenCompose(existing ->
-        SportCollection.create(sessionRepository).replace(existing, fresh));
+    return SportCollection.create(sessionRepository).replaceSpan(userId,
+      () -> sessionRepository.findByUserIdOrderByStartedAt(userId), fresh,
+      WorkoutSession::startedAt);
   }
 
   /**
