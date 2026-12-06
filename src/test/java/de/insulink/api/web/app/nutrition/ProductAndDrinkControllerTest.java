@@ -63,7 +63,7 @@ final class ProductAndDrinkControllerTest {
         .completedFuture(invocation.getArgument(0)));
     Mockito.when(productRepository.deleteAllOfUser(Mockito.any()))
       .thenReturn(CompletableFuture.completedFuture(0));
-    Mockito.when(drinkRepository.deleteAllOfUser(Mockito.any()))
+    Mockito.when(drinkRepository.deleteOfUserSince(Mockito.any(), Mockito.anyLong()))
       .thenReturn(CompletableFuture.completedFuture(0));
   }
 

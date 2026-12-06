@@ -63,6 +63,12 @@ trainings reach that within months). Their syncs run through the same
 trimmed ones stay. Exercises and routines are not capped and stay replace-all,
 queued as well.
 
+## Drinks and inventory
+
+Drinks are capped at 500 on the phone, so their sync deletes only from the
+oldest pushed drink on (`DrinkRepository.deleteOfUserSince`); an empty push
+deletes nothing. The inventory sync runs through `ReplaceQueue` as well.
+
 ## Not transactional
 
 Delete and inserts are separate async steps. A failure in between answers the

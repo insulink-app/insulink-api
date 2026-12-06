@@ -23,7 +23,8 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * The user's logged drinks (hydration). {@code find} returns them oldest first;
- * {@code sync} replaces the set with the app's complete current list.
+ * {@code sync} replaces the app's list from its oldest drink on; the older
+ * drinks the app has trimmed (it keeps 500) stay.
  */
 @RestController
 public final class DrinkController extends AppRestController {
@@ -54,7 +55,9 @@ public final class DrinkController extends AppRestController {
     var userId = findUserId(request);
     var fresh = ApiRequestBody.of(payload, response).getObjectList("drinks")
       .stream().map(entry -> drink(userId, entry)).toList();
-    return UserCollection.create(drinkRepository).replace(userId, fresh);
+    var since = fresh.stream().mapToLong(Drink::drinkedAt).min().orElse(Long.MAX_VALUE);
+    return UserCollection.create(drinkRepository).replace(userId,
+      () -> drinkRepository.deleteOfUserSince(userId, since), fresh);
   }
 
   private Drink drink(UUID userId, ApiRequestBody entry) {
