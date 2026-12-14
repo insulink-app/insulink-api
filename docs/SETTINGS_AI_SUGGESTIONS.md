@@ -17,13 +17,19 @@ Authenticated like every app endpoint (`Authorization: Bearer <JWT>`), at most
   "settings": { "...": "basal, carb ratio, correction factor schedules (24 hourly values each), target range, insulin duration" },
   "stats": { "night": { "...": "mean glucose, tir/tbr/tar, lows, post-meal rise, correction outcomes, sample counts" },
              "morning": {}, "midday": {}, "evening": {} },
-  "deterministic": { "...": "the app's own rule-based suggestions" } }
+  "deterministic": { "...": "the app's own rule-based suggestions" },
+  "raw": { "start_local": "...", "hourly_mgdl": [], "detail_start_local": "...",
+           "glucose_step_min": 5, "glucose_mgdl": [], "meals": [] } }
 ```
 
 The app computes everything; the api checks only that `settings` and `stats`
-are objects and passes the three objects to the model as one JSON text. Their
+are objects and passes the four objects to the model as one JSON text. Their
 inner shape belongs to the app. `locale` other than `de` reads as `en`;
-`deterministic` is optional. Time blocks: night 0 to 6, morning 6 to 11,
+`deterministic` and `raw` are optional. Everything covers the app's whole stored
+history (up to 90 days); `raw` holds the last 30 days of glucose on a 5 minute
+grid (`glucose_mgdl` from `detail_start_local`), older glucose as hourly means
+(`hourly_mgdl` from `start_local`) and every meal (`minute` since
+`start_local`, `carbs_g`, `bolus_u`), which keeps 90 days near 45 KB. Time blocks: night 0 to 6, morning 6 to 11,
 midday 11 to 17, evening 17 to 24. Glucose in mg/dL, basal in U/h, carb ratio
 in g per unit, correction factor in mg/dL per unit.
 
