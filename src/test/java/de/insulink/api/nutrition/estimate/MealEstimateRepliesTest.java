@@ -6,32 +6,32 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 /**
- * Of three runs on one meal the outliers on either side must not win, a failed
+ * Of three runs on one meal the carb outliers on either side must not win, a failed
  * run must not count, and a usage limit must survive as the reason.
  */
 final class MealEstimateRepliesTest {
   private static final MealEstimateReply FAILED =
     MealEstimateReply.create("java.io.IOException: claude runner answered 503");
 
-  private static MealEstimateReply reply(double kcal) {
+  private static MealEstimateReply reply(double carbs) {
     return MealEstimateReply.create("{\"type\":\"result\",\"is_error\":false,"
       + "\"structured_output\":{\"name\":\"Toast\",\"items\":[{\"name\":\"Toast\","
-      + "\"grams\":100,\"carbs\":40,\"fat\":5,\"protein\":8,\"kcal\":" + kcal + "}]}}");
+      + "\"grams\":100,\"carbs\":" + carbs + ",\"fat\":5,\"protein\":8,\"kcal\":300}]}}");
   }
 
-  private static double medianKcal(MealEstimateReply... replies) {
+  private static double medianCarbs(MealEstimateReply... replies) {
     return MealEstimateReplies.create(List.of(replies)).median().orElseThrow()
-      .estimate().orElseThrow().kcal();
+      .estimate().orElseThrow().carbs();
   }
 
   @Test
   void keepsTheMiddleRun() {
-    Assertions.assertEquals(300, medianKcal(reply(450), reply(300), reply(200)));
+    Assertions.assertEquals(50, medianCarbs(reply(80), reply(50), reply(30)));
   }
 
   @Test
   void keepsTheLowerMiddleOfTwoAnswered() {
-    Assertions.assertEquals(250, medianKcal(reply(300), FAILED, reply(250)));
+    Assertions.assertEquals(40, medianCarbs(reply(60), FAILED, reply(40)));
   }
 
   @Test

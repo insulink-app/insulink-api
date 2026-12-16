@@ -127,8 +127,9 @@ exits. Each value is glued to its flag with `=`, so a value that starts with
 
 - `401` no or a wrong secret, or none configured.
 - `400` the body is not a JSON object with all five fields.
-- `503` two runs are going already.
-- `413` the body is larger than 8 MB (two 2 MB photos in base64 are about 5.5 MB).
+- `503` four runs are going already.
+- `413` the body is larger than 20 MB (the api sends at most 11 MB of photos,
+  about 15 MB in base64).
 - `GET /health` answers `200` without a secret, for the compose healthcheck.
 
 A CLI that cannot start ends the stream empty, which the api reports as no

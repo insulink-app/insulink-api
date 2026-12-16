@@ -1,6 +1,6 @@
 # Meal photo estimate
 
-`POST /v1/nutrition/estimate/` takes one or two photos of a meal and answers
+`POST /v1/nutrition/estimate/` takes one to ten photos of a meal and answers
 with Claude's estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
 `kcal` (totals, not per 100 g), `items` (the same six fields for every food on
 the plate; the totals are their sums), and the `photo_id` of the stored photo.
@@ -22,7 +22,7 @@ photos show it, so a piece seen twice is not counted twice. An app that still
 sends a single `image` is served as before. Only the first image is
 stored; it is the one the meal log shows.
 
-Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than ten, `1601` no estimate came
+Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than ten or more than 11 MB together, `1601` no estimate came
 back (runner unreachable, token expired, usage limit, timeout after 120 s), `1603` the
 day's 30 estimates are used up, `1604` the app called the run off, `1605` the
 subscription's usage limit refused the run, with `resets_at` (epoch ms) when it
@@ -103,9 +103,10 @@ visible on real photos, so it waits for a measurement.
 ## Three runs, the median kept
 
 One run alone scatters: the same plate photographed twice came back a good
-deal apart. So each meal starts three runs at once and keeps the one whose kcal
-lie in the middle (`MealEstimateReplies.median`); the outlier on either side is
-dropped. A whole run is kept, not a median per food, since runs name and split
+deal apart. So each meal starts three runs at once and keeps the one whose
+carbohydrates lie in the middle (`MealEstimateReplies.median`), as they set the
+dose; the outlier on either side is dropped, and of two answers the lower one
+is kept. A whole run is kept, not a median per food, since runs name and split
 the foods differently. Runs that failed are left out, and only when none
 answered does the estimate fail (with the usage limit if one run hit it). The
 answer waits for the slowest of the three. Only the first run's steps reach the

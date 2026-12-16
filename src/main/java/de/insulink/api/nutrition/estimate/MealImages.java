@@ -11,15 +11,19 @@ import java.util.List;
  * The photos of one meal as the app sent them: {@code images}, one to
  * {@link #MAXIMUM} views of the same plate (a single photo, or frames the app
  * took while filming it), or the single {@code image} an older app still
- * sends. Ten camera JPEGs of up to about 1 MB stay under the proxy's 16 MB
- * body cap once base64 encoded. Valid only
- * when there is at least one and every one is a valid {@link MealImage}.
+ * sends. Valid only when there is at least one, every one is a valid
+ * {@link MealImage}, and all together stay within {@link #MAXIMUM_TOTAL_BYTES}.
  */
 @Getter
 @Accessors(fluent = true)
 @RequiredArgsConstructor(staticName = "create")
 public final class MealImages {
   public static final int MAXIMUM = 10;
+  /**
+   * Under the proxy's 16 MB body cap once base64 encoded (a third more). The
+   * app drops stills until a hold fits.
+   */
+  public static final int MAXIMUM_TOTAL_BYTES = 11 * 1024 * 1024;
 
   private final List<MealImage> images;
 
@@ -34,7 +38,8 @@ public final class MealImages {
 
   public boolean valid() {
     return !images.isEmpty() && images.size() <= MAXIMUM
-      && images.stream().allMatch(MealImage::valid);
+      && images.stream().allMatch(MealImage::valid)
+      && totalBytes() <= MAXIMUM_TOTAL_BYTES;
   }
 
   /** The view kept with the estimate: the photo, or the video's first frame. */

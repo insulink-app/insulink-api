@@ -16,15 +16,16 @@ public final class MealEstimateReplies {
   private final List<MealEstimateReply> replies;
 
   /**
-   * The answered reply whose energy lies in the middle, the lower of the two
-   * middle ones for an even count; empty when none answered. A whole run is
-   * kept, not a median per food: runs name and split the foods differently,
-   * so their items do not line up.
+   * The answered reply whose carbohydrates lie in the middle, as they set the
+   * dose; of two answers the lower one, the smaller dose being the safer
+   * error. Empty when none answered. A whole run is kept, not a median per
+   * food: runs name and split the foods differently, so their items do not
+   * line up.
    */
   public Optional<MealEstimateReply> median() {
     var answered = replies.stream()
       .filter(reply -> reply.estimate().isPresent())
-      .sorted(Comparator.comparingDouble(reply -> reply.estimate().orElseThrow().kcal()))
+      .sorted(Comparator.comparingDouble(reply -> reply.estimate().orElseThrow().carbs()))
       .toList();
     if (answered.isEmpty()) {
       return Optional.empty();

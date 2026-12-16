@@ -3,6 +3,7 @@ package de.insulink.api.nutrition.estimate;
 import de.insulink.api.claude.ClaudeRunnerClient;
 import de.insulink.api.nutrition.check.ProductChecker;
 import lombok.RequiredArgsConstructor;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -72,28 +74,35 @@ public final class MealPhotoEstimator {
 
   /**
    * The median of {@link #RUNS} runs ({@link MealEstimateReplies#median()}),
-   * else the {@link MealEstimateLimit} or the failure of the CLI. Queues a web
-   * check of every unchecked database product the kept run used, which runs
-   * after this answer.
+   * else the {@link MealEstimateLimit} or the failure of the CLI. A run called
+   * off fails even when some CLIs answered before the cancel, so the app gets
+   * 1604 and no photo is kept. Queues a web check of every unchecked database
+   * product the kept run used, which runs after this answer.
    */
   private MealEstimate median(
     MealEstimatePrompt prompt, MealFoodDatabase foods, MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
-    var replies = replies(prompt, run, onStep);
+    var replies = replies(prompt.request(), run, onStep);
+    if (run.cancelled()) {
+      throw new CancellationException("meal estimate cancelled");
+    }
     var kept = replies.median().orElseThrow(replies::failure);
     checker.checkLater(foods.unchecked(kept.databaseBarcodes()));
     return kept.estimate().orElseThrow();
   }
 
-  /** Runs {@link #RUNS} CLIs at once and waits for all of them. */
+  /**
+   * Runs {@link #RUNS} CLIs at once on the one {@code request}, built once
+   * since it holds every photo in base64, and waits for all of them.
+   */
   private MealEstimateReplies replies(
-    MealEstimatePrompt prompt, MealEstimateRun run,
+    JSONObject request, MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
     try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
       var pending = IntStream.range(0, RUNS)
-        .mapToObj(index -> CompletableFuture.supplyAsync(() -> run(prompt,
+        .mapToObj(index -> CompletableFuture.supplyAsync(() -> run(request,
             MealEstimateStream.create(index == 0 ? onStep : _ -> { }), run), readers)
           .exceptionally(String::valueOf))
         .toList();
@@ -109,10 +118,10 @@ public final class MealPhotoEstimator {
    * with whatever came so far.
    */
   private String run(
-    MealEstimatePrompt prompt, MealEstimateStream stream, MealEstimateRun run
+    JSONObject request, MealEstimateStream stream, MealEstimateRun run
   ) {
     try {
-      var output = run.start(runner, prompt.request());
+      var output = run.start(runner, request);
       CompletableFuture.delayedExecutor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .execute(run::stop);
       return readStdout(output, stream);
