@@ -4,7 +4,8 @@
 // it is rebuilt from text blocks and base64 images alone, and anything else
 // refuses the run.
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-const MAXIMUM_BLOCKS = 8;
+// Ten photos, the food database and the question.
+const MAXIMUM_BLOCKS = 12;
 
 function isText(block) {
   return block.type === 'text' && typeof block.text === 'string';

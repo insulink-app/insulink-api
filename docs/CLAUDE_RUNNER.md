@@ -43,8 +43,9 @@ What the CLI can do:
   requests, and one of them (`mcp_set_servers`) starts an MCP server, that is
   any command, despite `--strict-mcp-config` (checked with CLI 2.1.337).
   `message.mjs` rebuilds the message from `text` blocks and base64 `image`
-  blocks only (at most 8) and answers `400` to anything else.
-- At most 2 runs at once (`503` beyond), the api's two queues. The CLI runs in
+  blocks only (at most 12) and answers `400` to anything else.
+- At most 4 runs at once (`503` beyond): a meal estimate's three plus one
+  chat, settings review or product check. The CLI runs in
   its own process group, which is killed as a whole.
 - The CLI's environment is a short allowlist (`cli.mjs`): PATH, HOME, the
   token and two switches. It never sees the runner secret.
@@ -55,7 +56,7 @@ What the container can do (`docker-compose.yml`):
   `no-new-privileges`, Docker's default seccomp profile, no docker socket.
 - `read_only: true`; only `/tmp` and `/home/node` (the CLI's config and
   cache) are small tmpfs mounts, gone on every restart.
-- `pids_limit: 128`, `mem_limit: 1g`, `cpus: 1.0`.
+- `pids_limit: 256`, `mem_limit: 2g`, `cpus: 2.0`.
 - Networks: `claude` (`internal: true`, shared with the api only, no
   internet) and `claude-egress` (the runner alone, the way out to the
   internet). It is on no network with Postgres, the predictor, the panel or
@@ -100,7 +101,7 @@ environment, so the `.env` line is all it needs.
 
 ## Contract
 
-`POST /run` with a JSON body of at most 8 MB, every field required:
+`POST /run` with a JSON body of at most 20 MB, every field required:
 
 ```json
 { "model": "opus", "fallback_model": "sonnet",
