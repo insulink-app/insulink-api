@@ -45,6 +45,6 @@ answers are used up.
 
 Answers run one at a time with at most 3 waiting (`DataChatter`), and 30 per
 user per rolling day (`DataChatLimit`, the same in-memory counter as the
-settings review, `ClaudeDailyLimit`). The runner itself takes 2 runs at once,
-so a chat answer that coincides with both a meal estimate and a settings review
-fails with `1801`.
+settings review, `ClaudeDailyLimit`). The runner itself takes 4 runs at once and
+a meal estimate fills three, so a chat answer that coincides with both a meal
+estimate and a settings review fails with `1801`.

@@ -1,6 +1,6 @@
 # Meal photo estimate
 
-`POST /v1/nutrition/estimate/` takes one or two photos of a meal and answers
+`POST /v1/nutrition/estimate/` takes one to ten photos of a meal and answers
 with Claude's estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
 `kcal` (totals, not per 100 g), `items` (the same six fields for every food on
 the plate; the totals are their sums), and the `photo_id` of the stored photo.
@@ -10,10 +10,11 @@ the plate; the totals are their sums), and the `photo_id` of the stored photo.
   "language": "de", "run_id": "<app-chosen id>" }
 ```
 
-`images` holds one to six views of the same plate. A tap on the app's shutter
-takes one photo; holding it records a short video, and the app sends five
-frames spread over it (the whole video is not uploaded). All go to the model in
-one run, which costs no more calls on the subscription. More than one view is
+`images` holds one to ten views of the same plate. A tap on the app's shutter
+takes one photo; holding it records a short video and takes a still every
+half second while it runs, up to ten, which the app sends (the video itself is
+not uploaded). All go to the model in
+one message. More than one view is
 the single largest gain the literature reports for photo estimates: a view from
 above gives the area, one at an angle the height of a heap, the slices in a
 stack and the fill level of a glass. The prompt says every piece counts once, however many
@@ -21,7 +22,7 @@ photos show it, so a piece seen twice is not counted twice. An app that still
 sends a single `image` is served as before. Only the first image is
 stored; it is the one the meal log shows.
 
-Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than six, `1601` no estimate came
+Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than ten or more than 11 MB together, `1601` no estimate came
 back (runner unreachable, token expired, usage limit, timeout after 120 s), `1603` the
 day's 30 estimates are used up, `1604` the app called the run off, `1605` the
 subscription's usage limit refused the run, with `resets_at` (epoch ms) when it
@@ -39,7 +40,7 @@ confirmed. The meal is logged with the estimate as an entry carrying `photo_id`.
 
 The Claude Code CLI runs in its own container, `claude-runner`, which also
 holds the sign-in token (`docs/CLAUDE_RUNNER.md`). `MealPhotoEstimator` asks it
-over HTTP per photo, one run at a time, with the model (`opus`, fallback
+over HTTP per meal, one meal at a time, with the model (`opus`, fallback
 `sonnet`), the answer's schema, the system prompt and the photo message
 (`MealEstimatePrompt.request`). The runner adds the fixed flags and streams the
 CLI's stdout back:
@@ -98,6 +99,20 @@ at the price of a slower run and more of the subscription's usage. Sonnet is
 only the fallback when Opus is overloaded. The reasoning effort stays at the
 CLI default: lowering it would be faster, but whether counting suffers is only
 visible on real photos, so it waits for a measurement.
+
+## Three runs, the median kept
+
+One run alone scatters: the same plate photographed twice came back a good
+deal apart. So each meal starts three runs at once and keeps the one whose
+carbohydrates lie in the middle (`MealEstimateReplies.median`), as they set the
+dose; the outlier on either side is dropped, and of two answers the lower one
+is kept. A whole run is kept, not a median per food, since runs name and split
+the foods differently. Runs that failed are left out, and only when none
+answered does the estimate fail (with the usage limit if one run hit it). The
+answer waits for the slowest of the three. Only the first run's steps reach the
+progress, and only the kept run's database products are queued for a check.
+That costs three times the tokens, but still counts as one estimate against the
+daily cap.
 
 ## Product lookup
 

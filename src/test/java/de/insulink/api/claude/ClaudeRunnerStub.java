@@ -13,10 +13,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * A claude-runner on a real local socket. It answers {@code reply} with
+ * A claude-runner on a real local socket, answering requests side by side
+ * like the real one (a meal estimate starts three). It answers {@code reply} with
  * {@code status}, or, with {@code holdOpen}, keeps streaming lines until the
  * client hangs up, which is what the real runner takes as the signal to kill
  * the CLI.
@@ -51,6 +53,7 @@ public final class ClaudeRunnerStub implements AutoCloseable {
     var stub = new ClaudeRunnerStub(
       HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0));
     stub.server.createContext("/", stub::answer);
+    stub.server.setExecutor(Executors.newCachedThreadPool());
     stub.server.start();
     return stub;
   }

@@ -77,7 +77,7 @@ public final class MealEstimateController extends AppRestController {
   private static final int MAXIMUM_ESTIMATES_PER_DAY = 30;
 
   /**
-   * Takes {@code images}, one or two views of the meal ({@link MealImages}).
+   * Takes {@code images}, one to ten views of the meal ({@link MealImages}).
    * 1600 for a photo that is not a JPEG within the cap, or too many photos, 1601 when no estimate
    * came, 1603 once the day's estimates are used up, 1604 when the app called
    * the run off ({@code run_id}, see {@link MealEstimateCancelController}),

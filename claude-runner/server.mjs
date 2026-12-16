@@ -10,10 +10,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { cliRun, runCli } from './cli.mjs';
 
 const PORT = 8090;
-const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_BODY_BYTES = 20 * 1024 * 1024;
 const MINIMUM_SECRET_LENGTH = 32;
-/** The api runs one estimate and one settings review at a time. */
-const MAXIMUM_RUNNING = 2;
+/** The api's estimate runs three at once, plus one chat, review or check. */
+const MAXIMUM_RUNNING = 4;
 const SECRET = process.env.CLAUDE_RUNNER_SECRET ?? '';
 let running = 0;
 
