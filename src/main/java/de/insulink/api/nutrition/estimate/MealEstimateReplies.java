@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 /**
  * The replies of the runs on one meal's photos. One run alone scatters: the
@@ -13,7 +14,26 @@ import java.util.Optional;
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class MealEstimateReplies {
+  /**
+   * How far apart two runs may be and still agree, in grams of carbohydrates:
+   * half a unit of insulin at 10 g per unit.
+   */
+  private static final double AGREEMENT = 5;
+
   private final List<MealEstimateReply> replies;
+
+  /**
+   * Whether two runs are close enough that no further one is worth waiting for.
+   * The median of three lies between any two of them, so the lower of an
+   * agreeing pair, which {@link #median()} keeps, is at most {@link #AGREEMENT}
+   * off it.
+   */
+  public boolean agree() {
+    var carbs = replies.stream().flatMap(reply -> reply.estimate().stream())
+      .mapToDouble(MealEstimate::carbs).sorted().toArray();
+    return IntStream.range(1, carbs.length)
+      .anyMatch(index -> carbs[index] - carbs[index - 1] <= AGREEMENT);
+  }
 
   /**
    * The answered reply whose carbohydrates lie in the middle, as they set the

@@ -14,7 +14,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /**
- * A meal starts three runs on the runner and answers with one of them; a
+ * A meal starts three runs on the runner and answers with one of them, without
+ * the third when two agree; a
  * cancel stops every run and fails the estimate even when runs answered.
  */
 final class MealPhotoEstimatorTest {
@@ -29,14 +30,14 @@ final class MealPhotoEstimatorTest {
     MealImage.fromBase64(Base64.getEncoder().encodeToString(new byte[]{1, 2}))));
 
   @Test
-  void startsThreeRunsAndAnswersTheMedian() throws Exception {
+  void answersOnceTwoRunsAgree() throws Exception {
     try (var stub = ClaudeRunnerStub.start()) {
       stub.reply(RESULT);
       var estimate = estimator(stub).estimate(USER_ID, IMAGES, "de",
         MealFoodDatabase.empty(), MealEstimateRun.create("run"), _ -> { })
         .get(10, TimeUnit.SECONDS);
       Assertions.assertEquals(24, estimate.carbs());
-      Assertions.assertEquals(3, stub.receivedBodies().size());
+      Assertions.assertTrue(stub.receivedBodies().size() >= 2);
       Mockito.verify(learner).learnLater(USER_ID, List.of());
     }
   }

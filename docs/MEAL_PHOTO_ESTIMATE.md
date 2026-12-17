@@ -108,8 +108,11 @@ carbohydrates lie in the middle (`MealEstimateReplies.median`), as they set the
 dose; the outlier on either side is dropped, and of two answers the lower one
 is kept. A whole run is kept, not a median per food, since runs name and split
 the foods differently. Runs that failed are left out, and only when none
-answered does the estimate fail (with the usage limit if one run hit it). The
-answer waits for the slowest of the three. Only the first run's steps reach the
+answered does the estimate fail (with the usage limit if one run hit it). Two runs at most 5 g of
+carbohydrates apart end the wait (`MealEstimateReplies.agree`): the median of
+three always lies between any two of them, so the lower of the pair, which is
+kept, is at most 5 g off it. The third run is stopped, which saves its tokens as
+well. Only when the first two disagree does the answer wait for the slowest. Only the first run's steps reach the
 progress, and only the kept run's database products are queued for a check.
 That costs three times the tokens, but still counts as one estimate against the
 daily cap.
