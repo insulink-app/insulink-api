@@ -22,6 +22,12 @@ photos show it, so a piece seen twice is not counted twice. An app that still
 sends a single `image` is served as before. Only the first image is
 stored; it is the one the meal log shows.
 
+The app sends this body gzipped (`Content-Encoding: gzip`, `GzipRequestFilter`).
+The JPEGs stay untouched; gzip only takes off what base64 adds, about 24 % of
+the upload. Every reply offers it in `Accept-Encoding`, and an app that has not
+seen the offer sends the body plain. The unpacked body may have 16 MB, the
+proxy's limit for a plain one.
+
 Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than ten or more than 11 MB together, `1601` no estimate came
 back (runner unreachable, token expired, usage limit, timeout after 120 s), `1603` the
 day's 30 estimates are used up, `1604` the app called the run off, `1605` the
