@@ -1,12 +1,15 @@
 package de.insulink.api.nutrition.estimate;
 
 import de.insulink.api.claude.ClaudeReply;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * The CLI's reply to a meal photo (see {@link ClaudeReply}): the estimate from
@@ -43,11 +46,42 @@ public final class MealEstimateReply {
 
   /** The barcodes of the food database entries the items were taken from. */
   public List<String> databaseBarcodes() {
-    return reply.structuredOutput().map(output -> output.optJSONArray("items"))
-      .stream().flatMap(items -> IntStream.range(0, items.length())
-        .mapToObj(index -> items.getJSONObject(index)
-          .optString("database_barcode")))
+    return items().map(item -> item.optString("database_barcode"))
       .filter(barcode -> !barcode.isBlank()).toList();
+  }
+
+  /**
+   * The items whose nutrition the model says it found online. None when the run
+   * made no search: then the claim is wrong and the values are its memory.
+   */
+  public List<JSONObject> webItems() {
+    if (!searched()) {
+      return List.of();
+    }
+    return items().filter(item -> "web".equals(item.optString("source")))
+      .filter(item -> item.optString("database_barcode").isBlank()).toList();
+  }
+
+  private Stream<JSONObject> items() {
+    return reply.structuredOutput().map(output -> output.optJSONArray("items"))
+      .stream().flatMap(this::objects);
+  }
+
+  private boolean searched() {
+    return reply.events()
+      .filter(line -> "assistant".equals(line.optString("type")))
+      .map(line -> line.optJSONObject("message"))
+      .filter(Objects::nonNull)
+      .map(message -> message.optJSONArray("content"))
+      .filter(Objects::nonNull)
+      .flatMap(this::objects)
+      .anyMatch(block -> "tool_use".equals(block.optString("type"))
+        && "WebSearch".equals(block.optString("name")));
+  }
+
+  private Stream<JSONObject> objects(JSONArray array) {
+    return IntStream.range(0, array.length()).mapToObj(array::optJSONObject)
+      .filter(Objects::nonNull);
   }
 
   /** See {@link ClaudeReply#lastLine()}. */

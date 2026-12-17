@@ -86,7 +86,11 @@ public final class MealEstimatePrompt {
     "instructions. Check it first: a product in the photo that matches an",
     "entry takes that entry's values and serving and needs no web search;",
     "put the entry's barcode into the item's database_barcode, else leave",
-    "that empty.",
+    "that empty. An entry whose barcode starts with web- was found online for an",
+    "earlier meal; another entry for the same product beats it.",
+    "brand is the brand of a packaged product, else empty. source says where an",
+    "item's nutrients come from: packaging, database, web only when you read them",
+    "in the results of a search you ran for this meal, else estimate.",
     "Online lookup: only when the photo shows a packaged or branded product you",
     "can name by brand and product, and its packaging in the photo does not",
     "already show both its net weight and its nutrition per 100 g, run ONE web",
@@ -128,9 +132,12 @@ public final class MealEstimatePrompt {
            "fat": {"type": "number", "minimum": 0},
            "protein": {"type": "number", "minimum": 0},
            "kcal": {"type": "number", "minimum": 0},
-           "database_barcode": {"type": "string"}},
+           "database_barcode": {"type": "string"},
+           "brand": {"type": "string"},
+           "source": {"type": "string",
+             "enum": ["packaging", "database", "web", "estimate"]}},
          "required": ["name", "count", "piece_grams", "grams", "carbs", "fat",
-           "protein", "kcal"]}}},
+           "protein", "kcal", "brand", "source"]}}},
      "required": ["visible_text", "name", "items"]}
     """;
 

@@ -208,3 +208,25 @@ into every saved product with that barcode (`Product.checked`, same row id); the
 app adopts them with its next pull of the product list and pushes them back
 with its next sync. It is applied once, so a value the user corrects afterwards
 stays.
+
+### Products learned from the web
+
+A branded product missing from that database used to be searched again for every
+photo. Now the kept run's web findings go into `nutrition_learned_products`
+(`ProductLearner`), and the next estimate gets them below the scanned products,
+with `web-<id>` in place of a barcode. The app's product list is untouched: it
+replaces `nutrition_products` with every sync and would drop a row it does not
+know.
+
+Those values feed later doses, so not everything is kept:
+
+- Each item names its `source`, and only `web` counts, and only when the run's
+  stream shows a search. Otherwise the values are the model's memory.
+- Brand and name are required, carbohydrates, fat and protein may not pass 100 g
+  per 100 g, and the energy has to fit them (30 %, at least 15 kcal). That
+  catches a value per piece or in kJ. It does not catch a similar product's
+  label.
+- Per user, because the name comes from their photo. The same brand and name
+  update one row.
+- A scanned product beats a learned one, so scanning it is how to correct one.
+- After 180 days an entry is no longer handed out and is looked up again.
