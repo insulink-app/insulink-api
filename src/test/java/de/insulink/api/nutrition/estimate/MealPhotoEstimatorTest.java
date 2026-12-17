@@ -2,12 +2,14 @@ package de.insulink.api.nutrition.estimate;
 
 import de.insulink.api.claude.ClaudeRunnerStub;
 import de.insulink.api.nutrition.check.ProductChecker;
+import de.insulink.api.nutrition.learned.ProductLearner;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -20,6 +22,9 @@ final class MealPhotoEstimatorTest {
     + "\"structured_output\":{\"name\":\"Toast\",\"items\":[{\"name\":\"Toast\","
     + "\"grams\":50,\"carbs\":24,\"fat\":2,\"protein\":4,\"kcal\":130}]}}\n";
 
+  private static final UUID USER_ID = UUID.randomUUID();
+  private final ProductLearner learner = Mockito.mock(ProductLearner.class);
+
   private static final MealImages IMAGES = MealImages.create(List.of(
     MealImage.fromBase64(Base64.getEncoder().encodeToString(new byte[]{1, 2}))));
 
@@ -27,11 +32,12 @@ final class MealPhotoEstimatorTest {
   void startsThreeRunsAndAnswersTheMedian() throws Exception {
     try (var stub = ClaudeRunnerStub.start()) {
       stub.reply(RESULT);
-      var estimate = estimator(stub).estimate(IMAGES, "de",
+      var estimate = estimator(stub).estimate(USER_ID, IMAGES, "de",
         MealFoodDatabase.empty(), MealEstimateRun.create("run"), _ -> { })
         .get(10, TimeUnit.SECONDS);
       Assertions.assertEquals(24, estimate.carbs());
       Assertions.assertEquals(3, stub.receivedBodies().size());
+      Mockito.verify(learner).learnLater(USER_ID, List.of());
     }
   }
 
@@ -40,7 +46,7 @@ final class MealPhotoEstimatorTest {
     try (var stub = ClaudeRunnerStub.start()) {
       stub.reply(RESULT).holdOpen(true);
       var run = MealEstimateRun.create("run");
-      var pending = estimator(stub).estimate(IMAGES, "de",
+      var pending = estimator(stub).estimate(USER_ID, IMAGES, "de",
         MealFoodDatabase.empty(), run, _ -> { });
       waitForRuns(stub);
       run.cancel();
@@ -52,7 +58,7 @@ final class MealPhotoEstimatorTest {
 
   private MealPhotoEstimator estimator(ClaudeRunnerStub stub) {
     return MealPhotoEstimator.create(stub.client(),
-      Mockito.mock(ProductChecker.class));
+      Mockito.mock(ProductChecker.class), learner);
   }
 
   private void waitForRuns(ClaudeRunnerStub stub) throws InterruptedException {

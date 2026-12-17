@@ -14,6 +14,7 @@ import de.insulink.api.nutrition.estimate.MealEstimateStep;
 import de.insulink.api.nutrition.estimate.MealPhoto;
 import de.insulink.api.nutrition.estimate.MealPhotoEstimator;
 import de.insulink.api.nutrition.estimate.MealPhotoRepository;
+import de.insulink.api.nutrition.learned.ProductLearner;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.request.ApiRequestBody;
 import de.insulink.api.web.response.ApiResponse;
@@ -52,13 +53,15 @@ public final class MealEstimateController extends AppRestController {
   private final MealEstimateRuns runs;
   private final ProductRepository productRepository;
   private final ProductCheckRepository productCheckRepository;
+  private final ProductLearner productLearner;
 
   private MealEstimateController(
     @Qualifier("authenticationKey") Key authenticationKey,
     UserRepository userRepository, MealPhotoEstimator estimator,
     MealPhotoRepository mealPhotoRepository, MealEstimateProgress progress,
     MealEstimateRuns runs, ProductRepository productRepository,
-    ProductCheckRepository productCheckRepository
+    ProductCheckRepository productCheckRepository,
+    ProductLearner productLearner
   ) {
     super(authenticationKey, userRepository);
     this.estimator = estimator;
@@ -67,6 +70,7 @@ public final class MealEstimateController extends AppRestController {
     this.runs = runs;
     this.productRepository = productRepository;
     this.productCheckRepository = productCheckRepository;
+    this.productLearner = productLearner;
   }
 
   /**
@@ -106,12 +110,16 @@ public final class MealEstimateController extends AppRestController {
           body.getString("language", 2), foods, runId(body))));
   }
 
-  /** The user's products, each with the web check of its values if one ran. */
+  /**
+   * The user's products, each with the web check of its values if one ran, and
+   * what earlier estimates found online.
+   */
   private CompletableFuture<MealFoodDatabase> foods(UUID userId) {
     return productRepository.findByUserIdOrderByOrderIndex(userId)
       .thenCompose(products -> productCheckRepository.findByBarcodeIn(
           products.stream().map(Product::barcode).toList())
-        .thenApply(checks -> MealFoodDatabase.create(products, checks)));
+        .thenCombine(productLearner.known(userId), (checks, learned) ->
+          MealFoodDatabase.create(products, checks, learned)));
   }
 
   /** The app's id for this run; empty from an app too old to cancel one. */
@@ -136,7 +144,7 @@ public final class MealEstimateController extends AppRestController {
   ) {
     progress.report(userId, MealEstimateStep.looking());
     var run = runs.open(userId, runId);
-    return estimator.estimate(images, language, foods, run,
+    return estimator.estimate(userId, images, language, foods, run,
         step -> progress.report(userId, step))
       .whenComplete((estimate, failure) -> finish(userId, run, failure == null))
       .thenCompose(estimate -> keep(userId, images, estimate))

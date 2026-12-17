@@ -76,4 +76,16 @@ final class MealEstimateReplyTest {
       + "{\"status\":\"allowed_warning\",\"resetsAt\":1763650800}}";
     Assertions.assertTrue(MealEstimateReply.create(allowed).limit().isEmpty());
   }
+
+  /** Without a search in the stream, "web" is only the model's word for it. */
+  @Test
+  void webItemsNeedASearchThatRan() {
+    var answer = RESULT.replace("\"kcal\":95}", "\"kcal\":95,\"source\":\"web\"}");
+    var search = "{\"type\":\"assistant\",\"message\":{\"content\":["
+      + "{\"type\":\"tool_use\",\"name\":\"WebSearch\",\"input\":{}}]}}";
+    Assertions.assertTrue(MealEstimateReply.create(answer).webItems().isEmpty());
+    var found = MealEstimateReply.create(search + "\n" + answer).webItems();
+    Assertions.assertEquals(1, found.size());
+    Assertions.assertEquals("Mischbrot", found.getFirst().getString("name"));
+  }
 }

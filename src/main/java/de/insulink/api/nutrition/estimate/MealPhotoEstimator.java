@@ -2,6 +2,7 @@ package de.insulink.api.nutrition.estimate;
 
 import de.insulink.api.claude.ClaudeRunnerClient;
 import de.insulink.api.nutrition.check.ProductChecker;
+import de.insulink.api.nutrition.learned.ProductLearner;
 import lombok.RequiredArgsConstructor;
 import org.json.JSONObject;
 
@@ -11,6 +12,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -48,6 +50,7 @@ public final class MealPhotoEstimator {
 
   private final ClaudeRunnerClient runner;
   private final ProductChecker checker;
+  private final ProductLearner learner;
   private final ExecutorService queue = new ThreadPoolExecutor(1, 1, 0,
     TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(MAXIMUM_WAITING));
 
@@ -59,14 +62,14 @@ public final class MealPhotoEstimator {
    * keeps a queued photo from starting, and fails the future.
    */
   public CompletableFuture<MealEstimate> estimate(
-    MealImages images, String language, MealFoodDatabase foods,
+    UUID userId, MealImages images, String language, MealFoodDatabase foods,
     MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
     var prompt = MealEstimatePrompt.create(images, language, foods);
     try {
       return CompletableFuture.supplyAsync(
-        () -> median(prompt, foods, run, onStep), queue);
+        () -> median(userId, prompt, foods, run, onStep), queue);
     } catch (RejectedExecutionException exception) {
       return CompletableFuture.failedFuture(exception);
     }
@@ -77,11 +80,12 @@ public final class MealPhotoEstimator {
    * else the {@link MealEstimateLimit} or the failure of the CLI. A run called
    * off fails even when some CLIs answered before the cancel, so the app gets
    * 1604 and no photo is kept. Queues a web check of every unchecked database
-   * product the kept run used, which runs after this answer.
+   * product the kept run used, which runs after this answer, and remembers what
+   * that run found on the web for the user's next estimate.
    */
   private MealEstimate median(
-    MealEstimatePrompt prompt, MealFoodDatabase foods, MealEstimateRun run,
-    Consumer<MealEstimateStep> onStep
+    UUID userId, MealEstimatePrompt prompt, MealFoodDatabase foods,
+    MealEstimateRun run, Consumer<MealEstimateStep> onStep
   ) {
     var replies = replies(prompt.request(), run, onStep);
     if (run.cancelled()) {
@@ -89,6 +93,7 @@ public final class MealPhotoEstimator {
     }
     var kept = replies.median().orElseThrow(replies::failure);
     checker.checkLater(foods.unchecked(kept.databaseBarcodes()));
+    learner.learnLater(userId, kept.webItems());
     return kept.estimate().orElseThrow();
   }
 
