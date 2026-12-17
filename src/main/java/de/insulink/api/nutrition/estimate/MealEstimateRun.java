@@ -28,11 +28,15 @@ public final class MealEstimateRun {
   private final List<InputStream> outputs = new ArrayList<>();
   @Getter
   private volatile boolean cancelled;
+  private boolean stopped;
 
-  /** Starts the CLI on the runner, or refuses when the run was called off before. */
+  /**
+   * Starts the CLI on the runner, or refuses when the run was called off or
+   * stopped before.
+   */
   public synchronized InputStream start(ClaudeRunnerClient runner, JSONObject request)
     throws IOException {
-    if (cancelled) {
+    if (stopped) {
       throw new CancellationException("meal estimate cancelled");
     }
     var output = runner.run(request);
@@ -48,9 +52,11 @@ public final class MealEstimateRun {
 
   /**
    * Hangs up on the runner, which kills the CLIs; the reads of their output end
-   * with whatever came so far. Used for the timeout as well as for a cancel.
+   * with whatever came so far. Used for the timeout, for a cancel and for the
+   * run that is left once the others agree.
    */
   public synchronized void stop() {
+    stopped = true;
     outputs.forEach(this::close);
   }
 

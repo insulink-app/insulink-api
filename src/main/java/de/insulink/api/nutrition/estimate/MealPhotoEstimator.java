@@ -12,10 +12,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -37,7 +39,8 @@ import java.util.stream.IntStream;
 @RequiredArgsConstructor(staticName = "create")
 public final class MealPhotoEstimator {
   /**
-   * Runs per meal, at once; {@link MealEstimateReplies} keeps the middle one.
+   * Runs per meal, at once; {@link MealEstimateReplies} keeps the middle one,
+   * or the lower of the first two that agree.
    * ponytail: 3 x the tokens and CLI processes of one run, while it still
    * counts as one estimate against the daily cap.
    */
@@ -99,20 +102,32 @@ public final class MealPhotoEstimator {
 
   /**
    * Runs {@link #RUNS} CLIs at once on the one {@code request}, built once
-   * since it holds every photo in base64, and waits for all of them.
+   * since it holds every photo in base64, and waits for all of them, or until
+   * two agree: that stops the last one, which then counts as unanswered.
    */
   private MealEstimateReplies replies(
     JSONObject request, MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
+    var arrived = new CopyOnWriteArrayList<MealEstimateReply>();
     try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
       var pending = IntStream.range(0, RUNS)
         .mapToObj(index -> CompletableFuture.supplyAsync(() -> run(request,
             MealEstimateStream.create(index == 0 ? onStep : _ -> { }), run), readers)
-          .exceptionally(String::valueOf))
+          .exceptionally(String::valueOf).thenApply(MealEstimateReply::create)
+          .thenAccept(reply -> arrive(reply, arrived, run)))
         .toList();
-      return MealEstimateReplies.create(pending.stream()
-        .map(CompletableFuture::join).map(MealEstimateReply::create).toList());
+      pending.forEach(CompletableFuture::join);
+      return MealEstimateReplies.create(List.copyOf(arrived));
+    }
+  }
+
+  private void arrive(
+    MealEstimateReply reply, List<MealEstimateReply> arrived, MealEstimateRun run
+  ) {
+    arrived.add(reply);
+    if (MealEstimateReplies.create(arrived).agree()) {
+      run.stop();
     }
   }
 

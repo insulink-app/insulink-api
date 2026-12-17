@@ -35,6 +35,21 @@ final class MealEstimateRepliesTest {
   }
 
   @Test
+  void twoCloseRunsAgreeAndTheLowerIsKept() {
+    Assertions.assertTrue(
+      MealEstimateReplies.create(List.of(reply(45), FAILED, reply(40))).agree());
+    Assertions.assertEquals(40, medianCarbs(reply(45), reply(40)));
+  }
+
+  @Test
+  void runsFarApartOrAloneDoNotAgree() {
+    Assertions.assertFalse(
+      MealEstimateReplies.create(List.of(reply(46), reply(40))).agree());
+    Assertions.assertFalse(
+      MealEstimateReplies.create(List.of(FAILED, FAILED, reply(40))).agree());
+  }
+
+  @Test
   void noAnswerFailsWithTheUsageLimit() {
     var limited = MealEstimateReply.create("{\"type\":\"rate_limit_event\","
       + "\"rate_limit_info\":{\"status\":\"rejected\",\"resetsAt\":1700000000}}");
