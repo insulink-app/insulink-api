@@ -62,6 +62,22 @@ public final class MealEstimateReply {
       .filter(item -> item.optString("database_barcode").isBlank()).toList();
   }
 
+  /**
+   * Where an item's nutrition comes from, as far as the run backs the model's
+   * claim: a database entry needs its barcode and a web value a search that
+   * ran. A learned entry was found on the web earlier. Anything else is an
+   * estimate, so the user never trusts a number more than it deserves.
+   */
+  private String backedSource(JSONObject item) {
+    var barcode = item.optString("database_barcode");
+    if (!barcode.isBlank()) {
+      return barcode.startsWith(MealFoodDatabase.LEARNED_PREFIX) ? "web" : "database";
+    }
+    var claimed = item.optString("source");
+    var backed = "packaging".equals(claimed) || "web".equals(claimed) && searched();
+    return backed ? claimed : "estimate";
+  }
+
   private Stream<JSONObject> items() {
     return reply.structuredOutput().map(output -> output.optJSONArray("items"))
       .stream().flatMap(this::objects);
@@ -91,6 +107,8 @@ public final class MealEstimateReply {
 
   private Optional<MealEstimate> parseEstimate(JSONObject output) {
     try {
+      objects(output.getJSONArray("items"))
+        .forEach(item -> item.put("source", backedSource(item)));
       return Optional.of(MealEstimate.fromJson(output));
     } catch (JSONException _) {
       return Optional.empty();

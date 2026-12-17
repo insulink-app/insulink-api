@@ -113,13 +113,14 @@ final class MealEstimateControllerTest {
   void theEstimateIsReturnedAndThePhotoKeptForTheUser() throws Exception {
     estimatorAnswers(CompletableFuture.completedFuture(
       MealEstimate.create("Spaghetti", List.of(
-        MealEstimateItem.create("Spaghetti", 0, 350, 72, 14, 18, 490)))));
+        MealEstimateItem.create("Spaghetti", 0, 350, 72, 14, 18, 490, "estimate")))));
     send(JPEG)
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.name").value("Spaghetti"))
       .andExpect(jsonPath("$.carbs").value(72.0))
       .andExpect(jsonPath("$.photo_id").value(PHOTO_ID.toString()))
-      .andExpect(jsonPath("$.items[0].name").value("Spaghetti"));
+      .andExpect(jsonPath("$.items[0].name").value("Spaghetti"))
+      .andExpect(jsonPath("$.items[0].source").value("estimate"));
     var saved = ArgumentCaptor.forClass(MealPhoto.class);
     Mockito.verify(mealPhotoRepository).save(saved.capture());
     Assertions.assertEquals(USER_ID, saved.getValue().userId());
@@ -207,7 +208,7 @@ final class MealEstimateControllerTest {
     var front = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x07};
     estimatorAnswers(CompletableFuture.completedFuture(
       MealEstimate.create("Toast", List.of(
-        MealEstimateItem.create("Toast", 4, 100, 48, 4, 9, 260)))));
+        MealEstimateItem.create("Toast", 4, 100, 48, 4, 9, 260, "database")))));
     sendBoth(JPEG, front).andExpect(jsonPath("$.name").value("Toast"));
     var images = ArgumentCaptor.forClass(MealImages.class);
     Mockito.verify(estimator).estimate(Mockito.eq(USER_ID), images.capture(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());

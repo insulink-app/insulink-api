@@ -88,4 +88,25 @@ final class MealEstimateReplyTest {
     Assertions.assertEquals(1, found.size());
     Assertions.assertEquals("Mischbrot", found.getFirst().getString("name"));
   }
+
+  private static String source(String fields, boolean searched) {
+    var answer = RESULT.replace("\"kcal\":95}", "\"kcal\":95," + fields + "}");
+    var search = "{\"type\":\"assistant\",\"message\":{\"content\":["
+      + "{\"type\":\"tool_use\",\"name\":\"WebSearch\",\"input\":{}}]}}\n";
+    return MealEstimateReply.create(searched ? search + answer : answer)
+      .estimate().orElseThrow().items().getFirst().source();
+  }
+
+  /** The user trusts a number by its source, so a claim has to be backed. */
+  @Test
+  void aSourceTheRunDoesNotBackIsAnEstimate() {
+    Assertions.assertEquals("web", source("\"source\":\"web\"", true));
+    Assertions.assertEquals("estimate", source("\"source\":\"web\"", false));
+    Assertions.assertEquals("estimate", source("\"source\":\"database\"", false));
+    Assertions.assertEquals("packaging", source("\"source\":\"packaging\"", false));
+    Assertions.assertEquals("database",
+      source("\"source\":\"database\",\"database_barcode\":\"4008400\"", false));
+    Assertions.assertEquals("web",
+      source("\"source\":\"database\",\"database_barcode\":\"web-1\"", false));
+  }
 }

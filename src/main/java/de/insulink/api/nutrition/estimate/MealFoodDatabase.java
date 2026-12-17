@@ -30,7 +30,7 @@ public final class MealFoodDatabase {
   private static final int MAXIMUM = 300;
   private static final int MAXIMUM_LEARNED = 100;
   /** Stands where a scanned product has its barcode, with the row's id. */
-  private static final String LEARNED_PREFIX = "web-";
+  static final String LEARNED_PREFIX = "web-";
 
   private final List<Product> products;
   private final Map<String, ProductCheck> checks;

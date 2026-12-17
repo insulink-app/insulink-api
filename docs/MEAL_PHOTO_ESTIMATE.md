@@ -80,6 +80,12 @@ are estimated by volume (the printed bottle or can size, 1 ml as 1 g). The
 schema is a text block because `JSONObject` keeps no key order, and
 `visible_text` only helps when it is written before the numbers.
 
+Each returned item also has a `source`, which the app shows beside the food:
+`packaging`, `database`, `web` or `estimate`. The model names it, the server
+checks it (`MealEstimateReply.backedSource`): a web value without a search and a
+database value without an entry become `estimate`. Items stored before it
+existed have an empty one.
+
 Each item then carries `count` (pieces, 0 for rice, soup, drinks) and
 `piece_grams` before `grams`. That exists because of four slices of toast,
 stacked, estimated as two in photo after photo, with two coconut macaroons
