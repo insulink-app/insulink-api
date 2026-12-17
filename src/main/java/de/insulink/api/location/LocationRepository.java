@@ -12,4 +12,7 @@ import java.util.concurrent.CompletableFuture;
 public interface LocationRepository extends DatabaseRepository<LocationEntry, UUID> {
   @Async
   CompletableFuture<List<LocationEntry>> findByUserId(UUID userId);
+
+  @Async
+  CompletableFuture<List<LocationEntry>> findByUserIdOrderByRecordedAt(UUID userId);
 }

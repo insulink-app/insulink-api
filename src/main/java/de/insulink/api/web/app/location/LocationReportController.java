@@ -19,10 +19,17 @@ import org.springframework.web.bind.annotation.RestController;
 import java.security.Key;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
+/**
+ * The app's background GPS log. {@code report} stores the pushed fixes not seen
+ * yet (deduplicated by {@code time}); {@code find} hands the whole log back
+ * oldest first as {@code {locations: [{lat, lng, time}, ...]}}, the same keys the
+ * app uploads, for the panel's data export.
+ */
 @RestController
 public final class LocationReportController extends AppRestController {
   private final LocationRepository locationRepository;
@@ -33,6 +40,18 @@ public final class LocationReportController extends AppRestController {
   ) {
     super(authenticationKey, userRepository);
     this.locationRepository = locationRepository;
+  }
+
+  @AppEndpoint
+  @RequestMapping(path = "/location/find/", method = RequestMethod.GET)
+  public CompletableFuture<ApiResponse> findLocations(HttpServletRequest request) {
+    return locationRepository.findByUserIdOrderByRecordedAt(findUserId(request))
+      .thenApply(entries -> entries.stream().map(this::locationJson).toList())
+      .thenApply(locations -> ApiResponse.success(Map.of("locations", locations)));
+  }
+
+  private Map<String, Object> locationJson(LocationEntry entry) {
+    return Map.of("lat", entry.latitude(), "lng", entry.longitude(), "time", entry.recordedAt());
   }
 
   @AppEndpoint
