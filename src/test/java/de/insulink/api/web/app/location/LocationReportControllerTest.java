@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -118,5 +119,18 @@ final class LocationReportControllerTest {
   void anEmptyBatchIsAcceptedAndStoresNothing() throws Exception {
     report("{\"entries\": []}");
     Mockito.verify(locationRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  @Test
+  void theTrailIsReadBackWithTheKeysItWasReportedWith() throws Exception {
+    Mockito.when(locationRepository.findByUserIdOrderByRecordedAt(USER_ID))
+      .thenReturn(CompletableFuture.completedFuture(List.of(LocationEntry.create(
+        UUID.randomUUID(), USER_ID, 50.77, 6.08, RECORDED_AT))));
+    endpoint.call(get("/location/find/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID)))
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.locations[0].lat").value(50.77))
+      .andExpect(jsonPath("$.locations[0].lng").value(6.08))
+      .andExpect(jsonPath("$.locations[0].time").value(RECORDED_AT));
   }
 }
