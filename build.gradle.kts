@@ -43,7 +43,7 @@ dependencies {
   testImplementation("org.projectlombok:lombok:1.18.48")
   testAnnotationProcessor("org.projectlombok:lombok:1.18.48")
 
-  implementation("org.json:json:20260814")
+  implementation("org.json:json:20261213")
   implementation("commons-io:commons-io:2.22.0")
 
   implementation("org.apache.commons:commons-configuration2:2.15.1")
