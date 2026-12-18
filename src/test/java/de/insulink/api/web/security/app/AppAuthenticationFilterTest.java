@@ -82,7 +82,7 @@ final class AppAuthenticationFilterTest {
     response = new MockHttpServletResponse();
     chain = new MockFilterChain();
     session = UserSession.create(SESSION_ID, USER_ID, UserSessionStatus.ACTIVE,
-      "", "", "", "", 0L, "token", 0L, null);
+      "", "", "", "", 0L, "token", 0L, null, null);
     Mockito.when(sessionRepository.findById(SESSION_ID))
       .thenReturn(CompletableFuture.completedFuture(Optional.of(session)));
   }

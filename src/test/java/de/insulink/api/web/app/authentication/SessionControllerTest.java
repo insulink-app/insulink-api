@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -59,7 +60,7 @@ final class SessionControllerTest {
     endpoint = AsyncEndpoint.on(mockMvc);
     currentRefreshToken = TestAuthentication.refreshToken(USER_ID, SESSION_ID);
     session = UserSession.create(SESSION_ID, USER_ID, UserSessionStatus.ACTIVE,
-      "android", "127.0.0.1", "Germany", "Aachen", 0L, currentRefreshToken, 0L, null);
+      "android", "127.0.0.1", "Germany", "Aachen", 0L, currentRefreshToken, 0L, null, null);
     var user = User.create(USER_ID, "Lukas", "hash", "de", true, 0L);
     Mockito.when(userRepository.existsById(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(true));
@@ -140,6 +141,39 @@ final class SessionControllerTest {
     session.updateRefreshToken("and its retry");
     refresh(raced).andExpect(jsonPath("$.success").value(true));
     Assertions.assertFalse(session.status().isClosed());
+  }
+
+  /**
+   * On a weak connection every answer can get lost while each attempt still
+   * rotates. The app keeps sending the token it holds, and that must keep
+   * working however many answers went missing.
+   */
+  @Test
+  void aTokenWhoseAnswersKeptGettingLostIsStillRedeemed() throws Exception {
+    var held = heldTokenIssuedAnHourAgo();
+    refresh(held);
+    refresh(held);
+    refresh(held).andExpect(jsonPath("$.success").value(true));
+    Assertions.assertFalse(session.status().isClosed());
+  }
+
+  /**
+   * Once the app redeemed a newer token it holds no older one, so an older
+   * copy coming back is stolen or traded in.
+   */
+  @Test
+  void aTokenOlderThanTheLastRedeemedOneClosesTheSession() throws Exception {
+    var held = heldTokenIssuedAnHourAgo();
+    refresh(refreshedToken(held));
+    refresh(held).andExpect(jsonPath("$.error.code").value(1002));
+    Assertions.assertTrue(session.status().isClosed());
+  }
+
+  private String heldTokenIssuedAnHourAgo() {
+    var held = TestAuthentication.refreshTokenIssuedAt(USER_ID, SESSION_ID,
+      new Date(System.currentTimeMillis() - 3_600_000L));
+    session.updateRefreshToken(held);
+    return held;
   }
 
   /** A copy of the session table must not hand out a usable session. */
