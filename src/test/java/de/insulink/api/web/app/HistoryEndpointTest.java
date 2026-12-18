@@ -107,6 +107,22 @@ final class HistoryEndpointTest {
   }
 
   @Test
+  void aRangeReadsOnlyTheReadingsWithinIt() throws Exception {
+    var to = RECORDED_AT + 3_600_000L;
+    Mockito.when(glucoseRepository.findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+        USER_ID, RECORDED_AT, to))
+      .thenReturn(CompletableFuture.completedFuture(List.of(GlucoseEntry
+        .create(UUID.randomUUID(), USER_ID, 142f, RECORDED_AT + 60_000L))));
+    endpoint.call(get("/glucose/history/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID))
+        .param("from", String.valueOf(RECORDED_AT))
+        .param("to", String.valueOf(to)))
+      .andExpect(jsonPath("$.entries.length()").value(1))
+      .andExpect(jsonPath("$.entries[0].time").value(RECORDED_AT + 60_000L));
+    Mockito.verify(glucoseRepository, Mockito.never()).findByUserId(USER_ID);
+  }
+
+  @Test
   void aStoredEventIsRenderedWithItsTypeTimeAndData() throws Exception {
     Mockito.when(eventRepository.findByUserId(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(List.of(Event.create(

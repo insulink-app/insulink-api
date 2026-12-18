@@ -19,11 +19,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
- * A pushed delivery is read field by field into a row owned by the caller.
+ * A pushed delivery is read field by field into a row owned by the caller, and
+ * a read can ask for one kind of delivery only.
  */
 @AppControllerTest(PumpDeliveryController.class)
 final class PumpDeliveryControllerTest {
@@ -55,5 +57,19 @@ final class PumpDeliveryControllerTest {
     Assertions.assertEquals("notification", saved.getValue().source());
     Assertions.assertEquals(1.25, saved.getValue().units());
     Assertions.assertFalse(saved.getValue().confirmed());
+  }
+
+  @Test
+  void aReadOfOneKindReturnsOnlyThatKind() throws Exception {
+    Mockito.when(deliveryRepository.findByUserIdAndKindOrderByDeliveredAt(USER_ID, "bolus"))
+      .thenReturn(CompletableFuture.completedFuture(List.of(PumpDelivery.create(
+        UUID.randomUUID(), USER_ID, 1_700_000_000_000L, "bolus", "app", 2.5, true))));
+    AsyncEndpoint.on(mockMvc).call(get("/insulin/delivery/find/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID))
+        .param("kind", "bolus"))
+      .andExpect(jsonPath("$.deliveries.length()").value(1))
+      .andExpect(jsonPath("$.deliveries[0].kind").value("bolus"))
+      .andExpect(jsonPath("$.deliveries[0].units").value(2.5));
+    Mockito.verify(deliveryRepository, Mockito.never()).findByUserIdOrderByDeliveredAt(USER_ID);
   }
 }

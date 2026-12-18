@@ -17,4 +17,10 @@ public interface GlucoseRepository extends DatabaseRepository<GlucoseEntry, UUID
   CompletableFuture<List<GlucoseEntry>> findByUserIdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(
     UUID userId, long recordedAt
   );
+
+  /** The user's readings recorded within {@code [from, to]}, oldest first. */
+  @Async
+  CompletableFuture<List<GlucoseEntry>> findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+    UUID userId, long from, long to
+  );
 }

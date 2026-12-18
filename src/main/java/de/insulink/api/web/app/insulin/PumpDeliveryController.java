@@ -13,16 +13,20 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Key;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
  * The pump's delivery log: every bolus, prime and cannula volume, oldest first
- * ({@code {at, kind, source, units, confirmed}}). {@code sync} merges the app's
+ * ({@code {at, kind, source, units, confirmed}}), or with {@code kind} only the
+ * deliveries of that kind, so the bolus history does not have to carry every
+ * micro bolus of the loop along. {@code sync} merges the app's
  * local log by {@code at} (see {@link PumpDeliverySync}). Not read as insulin on
  * board anywhere — see {@link PumpDelivery}.
  */
@@ -44,11 +48,21 @@ public final class PumpDeliveryController extends AppRestController {
 
   @AppEndpoint
   @RequestMapping(path = "/insulin/delivery/find/", method = RequestMethod.GET)
-  public CompletableFuture<ApiResponse> findDeliveries(HttpServletRequest request) {
+  public CompletableFuture<ApiResponse> findDeliveries(
+    HttpServletRequest request, @RequestParam(required = false) String kind
+  ) {
     var sync = PumpDeliverySync.create(deliveryRepository);
-    return deliveryRepository.findByUserIdOrderByDeliveredAt(findUserId(request))
+    return storedOfKind(findUserId(request), kind)
       .thenApply(deliveries -> deliveries.stream().map(sync::information).toList())
       .thenApply(deliveries -> ApiResponse.success(Map.of("deliveries", deliveries)));
+  }
+
+  /** The user's deliveries of {@code kind}, or all of them without one. */
+  private CompletableFuture<List<PumpDelivery>> storedOfKind(UUID userId, String kind) {
+    if (kind == null || kind.isBlank()) {
+      return deliveryRepository.findByUserIdOrderByDeliveredAt(userId);
+    }
+    return deliveryRepository.findByUserIdAndKindOrderByDeliveredAt(userId, kind);
   }
 
   @AppEndpoint
