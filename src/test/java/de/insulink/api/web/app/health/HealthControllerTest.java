@@ -32,10 +32,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The three health surfaces and the different promises they make. The daily
- * archive is replace-all and stores the app's blob verbatim; the intraday pulse
- * curve merges instead, so an incremental push of the live tail cannot erase the
- * rest of the day; the live relay writes nothing at all and only answers with a
- * reading while one is fresh.
+ * archive upserts by date and stores the app's blob verbatim, so a device with a
+ * shorter archive cannot erase older days; the intraday pulse curve merges as
+ * well, so an incremental push of the live tail cannot erase the rest of the
+ * day; the live relay writes nothing at all and only answers with a reading
+ * while one is fresh.
  */
 @AppControllerTest({HealthDayController.class, PulseController.class,
   LivePulseController.class})
@@ -63,11 +64,11 @@ final class HealthControllerTest {
       .thenReturn(CompletableFuture.completedFuture(List.of()));
     Mockito.when(sampleRepository.findByUserIdOrderByRecordedAt(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(List.of()));
-    Mockito.when(dayRepository.save(Mockito.any()))
-      .thenAnswer(invocation -> CompletableFuture
-        .completedFuture(invocation.getArgument(0)));
-    Mockito.when(dayRepository.deleteAllOfUser(Mockito.any()))
-      .thenReturn(CompletableFuture.completedFuture(0));
+    Mockito.when(sampleRepository.findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+        Mockito.eq(USER_ID), Mockito.anyLong(), Mockito.anyLong()))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
+    Mockito.when(dayRepository.upsert(Mockito.any()))
+      .thenReturn(CompletableFuture.completedFuture(1));
     Mockito.when(sampleRepository.upsert(Mockito.any()))
       .thenReturn(CompletableFuture.completedFuture(1));
   }
@@ -100,21 +101,26 @@ final class HealthControllerTest {
                      "something_new": "kept"}]}"""))
       .andExpect(jsonPath("$.success").value(true));
     var saved = ArgumentCaptor.forClass(HealthDay.class);
-    Mockito.verify(dayRepository).save(saved.capture());
+    Mockito.verify(dayRepository).upsert(saved.capture());
     Assertions.assertEquals(USER_ID, saved.getValue().userId());
     Assertions.assertEquals("2026-07-22", saved.getValue().dateKey());
     Assertions.assertTrue(saved.getValue().data().contains("something_new"),
       saved.getValue().data());
   }
 
+  /**
+   * A fresh install pushes the one month it read from Health Connect; the
+   * older days the account holds must survive that push.
+   */
   @Test
-  void syncingDaysReplacesTheArchiveTheUserHadBefore() throws Exception {
+  void syncingDaysNeverDeletesADayThePushLacks() throws Exception {
     endpoint.call(post("/health/days/sync/")
         .header("Authorization", TestAuthentication.bearer(USER_ID))
         .contentType(MediaType.APPLICATION_JSON)
-        .content("{\"days\": []}"))
-      .andExpect(status().isOk());
-    Mockito.verify(dayRepository).deleteAllOfUser(USER_ID);
+        .content("{\"days\": [{\"d\": \"2026-07-22\"}]}"))
+      .andExpect(jsonPath("$.success").value(true));
+    Mockito.verify(dayRepository, Mockito.never()).deleteAllOfUser(Mockito.any());
+    Mockito.verify(dayRepository, Mockito.never()).delete(Mockito.any());
   }
 
   @Test
@@ -126,6 +132,36 @@ final class HealthControllerTest {
         .header("Authorization", TestAuthentication.bearer(USER_ID)))
       .andExpect(jsonPath("$.samples[0].t").value(RECORDED_AT))
       .andExpect(jsonPath("$.samples[0].b").value(72));
+  }
+
+  @Test
+  void aBoundedFindReturnsOnlyThatSpan() throws Exception {
+    Mockito.when(sampleRepository.findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+        USER_ID, RECORDED_AT, RECORDED_AT + 60_000))
+      .thenReturn(CompletableFuture.completedFuture(List.of(
+        PulseSample.create(UUID.randomUUID(), USER_ID, RECORDED_AT, 64))));
+    endpoint.call(get("/health/pulse/find/")
+        .param("from", String.valueOf(RECORDED_AT))
+        .param("to", String.valueOf(RECORDED_AT + 60_000))
+        .header("Authorization", TestAuthentication.bearer(USER_ID)))
+      .andExpect(jsonPath("$.samples[0].b").value(64));
+    Mockito.verify(sampleRepository, Mockito.never())
+      .findByUserIdOrderByRecordedAt(Mockito.any());
+  }
+
+  /** A push is compared with the stored span it covers, not the whole curve. */
+  @Test
+  void aPushReadsOnlyTheSpanItCovers() throws Exception {
+    endpoint.call(post("/health/pulse/sync/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"samples\": [{\"t\": 1700000000000, \"b\": 72},"
+          + " {\"t\": 1700000060000, \"b\": 74}]}"))
+      .andExpect(jsonPath("$.success").value(true));
+    Mockito.verify(sampleRepository).findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+      USER_ID, RECORDED_AT, RECORDED_AT + 60_000);
+    Mockito.verify(sampleRepository, Mockito.never())
+      .findByUserIdOrderByRecordedAt(Mockito.any());
   }
 
   @Test
@@ -150,7 +186,8 @@ final class HealthControllerTest {
    */
   @Test
   void pushingTheLiveTailDoesNotDeleteTheRestOfTheDay() throws Exception {
-    Mockito.when(sampleRepository.findByUserIdOrderByRecordedAt(USER_ID))
+    Mockito.when(sampleRepository.findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+        Mockito.eq(USER_ID), Mockito.anyLong(), Mockito.anyLong()))
       .thenReturn(CompletableFuture.completedFuture(List.of(
         PulseSample.create(UUID.randomUUID(), USER_ID, RECORDED_AT, 72))));
     endpoint.call(post("/health/pulse/sync/")

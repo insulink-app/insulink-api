@@ -1,9 +1,10 @@
 # Replace-all syncs
 
-The app keeps its meals, drinks, food products and health days itself and
-pushes each collection whole (`/nutrition/*/sync/`, the health day sync).
-`UserCollection.replace` stores such a push as one bulk delete of the user's
-rows followed by an insert of every pushed row.
+The app keeps its meals, drinks and food products itself and pushes each
+collection whole (`/nutrition/*/sync/`). `UserCollection.replace` stores such
+a push as one bulk delete of the user's rows followed by an insert of every
+pushed row. Health days used to be stored the same way; see below for why they
+no longer are.
 
 ## Overlapping pushes doubled a collection
 
@@ -62,6 +63,26 @@ trainings reach that within months). Their syncs run through the same
 `ReplaceQueue` and replace only the rows from the oldest pushed start on, so the
 trimmed ones stay. Exercises and routines are not capped and stay replace-all,
 queued as well.
+
+## Health days: upsert, never delete
+
+The app reads Health Connect for one month on each import and keeps every older
+day it ever read. A fresh install therefore starts with one month, and if it
+pushed before adopting the account's copy, replace-all deleted every older day:
+the account lost exactly the history it was there to bring back. The app never
+deletes a health day, so `/health/days/sync/` now upserts each pushed day by
+`(user_id, date_key)` (`HealthDayRepository.upsert`, atomic in Postgres) and
+leaves the days the push lacks alone. Overlapping pushes need no queue: each
+row is written whole in one statement.
+
+## Pulse samples: ranged reads
+
+The intraday pulse curve has one row per minute, so it grows by about half a
+million rows a year. `/health/pulse/find/` takes optional `from` and `to`
+(epoch ms, inclusive): the app pulls only the window it keeps on the phone and
+fetches an older day when the user opens it. Without both bounds it still
+returns everything (the panel and older app builds). The sync compares a push
+only with the stored rows in the span the push covers.
 
 ## Drinks and inventory
 
