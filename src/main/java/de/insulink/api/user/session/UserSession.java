@@ -45,6 +45,8 @@ public final class UserSession {
   private long lastRefreshedAt;
   @Column(name = "previous_refresh_token")
   private String previousRefreshToken;
+  @Column(name = "redeemed_issued_at")
+  private Long redeemedIssuedAt;
 
   public void close() {
     this.status = UserSessionStatus.CLOSED;
@@ -61,14 +63,39 @@ public final class UserSession {
 
   /**
    * Whether the refresh token may still be redeemed: the current one, the one
-   * it replaced, or any issued in the same burst as the current one. Refusing
-   * any of those closed a perfectly good session and logged the user out. A
-   * token from before that burst still counts as a stolen or traded-in copy.
+   * it replaced, any issued in the same burst as the current one, or any
+   * issued since the last token that was redeemed. Refusing any of those closed
+   * a perfectly good session and logged the user out. A token from before all
+   * of that still counts as a stolen or traded-in copy.
    */
   public boolean acceptsRefreshToken(String refreshToken, Date issuedAt) {
     return !status.isClosed() && (matches(lastRefreshToken, refreshToken) ||
       matches(previousRefreshToken, refreshToken) ||
-      issuedInLatestBurst(issuedAt));
+      issuedInLatestBurst(issuedAt) || issuedSinceLastRedeemed(issuedAt));
+  }
+
+  /**
+   * A caller on a weak connection keeps sending the token it holds while every
+   * answer gets lost, and each of those attempts rotates. Its token stays good
+   * until the caller shows it received a newer one by redeeming that, so a
+   * run of lost answers never closes the session.
+   */
+  private boolean issuedSinceLastRedeemed(Date issuedAt) {
+    return issuedAt != null && redeemedIssuedAt != null &&
+      issuedAt.getTime() >= redeemedIssuedAt;
+  }
+
+  /**
+   * Remembers the issue date of the token just redeemed; only tokens older
+   * than the newest one ever redeemed fall out of {@link
+   * #issuedSinceLastRedeemed}.
+   */
+  public void markRedeemed(Date issuedAt) {
+    if (issuedAt == null) {
+      return;
+    }
+    redeemedIssuedAt = Math.max(issuedAt.getTime(),
+      redeemedIssuedAt == null ? 0L : redeemedIssuedAt);
   }
 
   /** Tokens from before issue dates were stamped have none and never qualify. */

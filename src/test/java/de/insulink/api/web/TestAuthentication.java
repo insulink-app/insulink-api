@@ -55,6 +55,22 @@ public class TestAuthentication {
   }
 
   /**
+   * A refresh token stamped with the date it was issued, as the api hands
+   * them out.
+   */
+  public static String refreshTokenIssuedAt(
+    UUID userId, UUID sessionId, Date issuedAt
+  ) {
+    return Jwts.builder()
+      .claim("id", userId.toString())
+      .claim("session", sessionId.toString())
+      .issuedAt(issuedAt)
+      .expiration(new Date(System.currentTimeMillis() + 3_600_000L))
+      .signWith(REFRESH_KEY)
+      .compact();
+  }
+
+  /**
    * A refresh token signed with the authentication key instead — well-formed,
    * but not something {@code /refresh/} may accept.
    */

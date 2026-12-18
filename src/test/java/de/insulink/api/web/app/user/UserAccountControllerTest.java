@@ -96,7 +96,7 @@ final class UserAccountControllerTest {
 
   private UserSession openSession(UUID sessionId) {
     return UserSession.create(sessionId, USER_ID, UserSessionStatus.ACTIVE,
-      "", "", "", "", 0L, "token", 0L, null);
+      "", "", "", "", 0L, "token", 0L, null, null);
   }
 
   private ResultActions changePassword(String current, String replacement)

@@ -116,7 +116,7 @@ public class AuthenticationController extends AppRestController {
     }
     var session = UserSession.create(sessionId, userId,
       UserSessionStatus.ACTIVE, platform, ipAddress, country, city,
-      System.currentTimeMillis(), null, System.currentTimeMillis(), null);
+      System.currentTimeMillis(), null, System.currentTimeMillis(), null, null);
     session.updateRefreshToken(refreshToken);
     return sessionRepository.save(session);
   }

@@ -80,6 +80,7 @@ public final class SessionController extends AuthenticationController {
       closeSession(session);
       return ApiResponse.error(1002);
     }
+    session.markRedeemed(issuedAt);
     var authenticationToken = generateAuthenticationToken(user.id(), session.id());
     return ApiResponse.success(Map.of(
       "authentication_token", authenticationToken,

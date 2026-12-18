@@ -30,6 +30,13 @@ the 10 minute token runs out. Status codes stay as the clients expect them:
   properly signed token coming back closes the session: it is a stolen copy or
   one already traded in. Tokens issued before the `iat` claim was added only
   get the one-rotation rule.
+- A token also stays good as long as nothing newer was redeemed: the session
+  remembers the issue date of the newest token it redeemed
+  (`redeemed_issued_at`), and any token issued since then is accepted. On a
+  weak connection the app retries with the token it holds while every answer
+  gets lost, and each attempt rotates; two lost answers in a row used to close
+  the session and sign the user out. Only once the app redeems a newer token
+  does an older one count as stolen.
 - A session lookup that fails (database busy or down) answers 503, not 403, so
   the app retries instead of signing out.
 - A password change closes every other session of the account.
