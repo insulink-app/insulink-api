@@ -18,6 +18,11 @@ public interface PulseSampleRepository
   @Async
   CompletableFuture<List<PulseSample>> findByUserIdOrderByRecordedAt(UUID userId);
 
+  /** The user's samples recorded within {@code [from, to]}, oldest first. */
+  @Async
+  CompletableFuture<List<PulseSample>> findByUserIdAndRecordedAtBetweenOrderByRecordedAt(
+    UUID userId, long from, long to);
+
   /**
    * Inserts the sample, or updates the bpm of the user's row at the same
    * instant. Atomic in Postgres, so two overlapping pushes of the same tail can

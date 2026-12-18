@@ -2,7 +2,7 @@ package de.insulink.api.web.app.health;
 
 import de.insulink.api.health.HealthDay;
 import de.insulink.api.health.HealthDayRepository;
-import de.insulink.api.database.UserCollection;
+import de.insulink.api.iterator.AsyncIterator;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.request.ApiRequestBody;
 import de.insulink.api.web.response.ApiResponse;
@@ -25,9 +25,10 @@ import java.util.concurrent.CompletableFuture;
 /**
  * The user's Google Health / Health Connect archive (resting heart rate, sleep,
  * blood oxygen, hypnogram) stored one blob per day. {@code find} returns every
- * day oldest first; {@code sync} replaces the set with the app's complete current
- * archive — the app only ever adds/updates days, so replace-all keeps it correct
- * without per-day endpoints.
+ * day oldest first; {@code sync} upserts each pushed day by its date and never
+ * deletes one. The app only ever adds or updates days, and a device can hold
+ * fewer of them than the account (a fresh install reads one month from Health
+ * Connect), so replacing the set erased the history it was meant to restore.
  */
 @RestController
 public final class HealthDayController extends AppRestController {
@@ -58,7 +59,8 @@ public final class HealthDayController extends AppRestController {
     var userId = findUserId(request);
     var fresh = ApiRequestBody.of(payload, response).getObjectList("days")
       .stream().map(entry -> day(userId, entry)).toList();
-    return UserCollection.create(dayRepository).replace(userId, fresh);
+    return AsyncIterator.execute(fresh, dayRepository::upsert)
+      .thenApply(_ -> ApiResponse.success());
   }
 
   private HealthDay day(UUID userId, ApiRequestBody entry) {
