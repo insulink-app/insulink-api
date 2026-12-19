@@ -2,6 +2,8 @@ package de.insulink.api.nutrition.estimate;
 
 import lombok.RequiredArgsConstructor;
 
+import org.json.JSONArray;
+
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +53,12 @@ public final class MealEstimateReplies {
       return Optional.empty();
     }
     return Optional.of(answered.get((answered.size() - 1) / 2));
+  }
+
+  /** What each run said, in the order they arrived, as a JSON array. */
+  public String runsJson() {
+    return new JSONArray(replies.stream().map(MealEstimateReply::runInformation)
+      .toList()).toString();
   }
 
   /**

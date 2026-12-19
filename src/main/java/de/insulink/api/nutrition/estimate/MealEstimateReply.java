@@ -5,7 +5,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -42,6 +44,30 @@ public final class MealEstimateReply {
       .filter(info -> info != null && "rejected".equals(info.optString("status")))
       .map(info -> new MealEstimateLimit(info.optLong("resetsAt") * 1000))
       .reduce((first, last) -> last);
+  }
+
+  /** The model that answered this run, see {@link ClaudeReply#model()}. */
+  public Optional<String> model() {
+    return reply.model();
+  }
+
+  /**
+   * What this run said, for the log of AI judgements: its totals and its
+   * absorption, or only that it did not answer. A run stopped because two
+   * others already agreed counts as unanswered.
+   */
+  public Map<String, Object> runInformation() {
+    return estimate().map(this::runInformation)
+      .orElseGet(() -> Map.of("answered", false));
+  }
+
+  private Map<String, Object> runInformation(MealEstimate estimate) {
+    var information = new HashMap<String, Object>(Map.of("answered", true,
+      "carbs", estimate.carbs(), "fat", estimate.fat()));
+    if (estimate.absorption() != null) {
+      information.put("absorption", estimate.absorption().information());
+    }
+    return information;
   }
 
   /** The barcodes of the food database entries the items were taken from. */

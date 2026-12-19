@@ -84,7 +84,8 @@ public final class MealPhotoEstimator {
    * off fails even when some CLIs answered before the cancel, so the app gets
    * 1604 and no photo is kept. Queues a web check of every unchecked database
    * product the kept run used, which runs after this answer, and remembers what
-   * that run found on the web for the user's next estimate.
+   * that run found on the web for the user's next estimate. The estimate
+   * carries where it came from and what every run said, for the AI log.
    */
   private MealEstimate median(
     UUID userId, MealEstimatePrompt prompt, MealFoodDatabase foods,
@@ -97,7 +98,9 @@ public final class MealPhotoEstimator {
     var kept = replies.median().orElseThrow(replies::failure);
     checker.checkLater(foods.unchecked(kept.databaseBarcodes()));
     learner.learnLater(userId, kept.webItems());
-    return kept.estimate().orElseThrow();
+    return kept.estimate().orElseThrow()
+      .withOrigin(prompt.origin().answeredBy(kept.model()))
+      .withRuns(replies.runsJson());
   }
 
   /**

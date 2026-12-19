@@ -1,5 +1,6 @@
 package de.insulink.api.nutrition.estimate;
 
+import de.insulink.api.ai.AiOrigin;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -31,9 +32,15 @@ public final class MealEstimate {
   private final List<MealEstimateItem> items;
   @With
   private final MealAbsorption absorption;
+  /** Which model and prompt gave it; null for one read back from storage. */
+  @With
+  private final AiOrigin origin;
+  /** What every run said, as a JSON array; null when read back from storage. */
+  @With
+  private final String runs;
 
   public static MealEstimate create(String name, List<MealEstimateItem> items) {
-    return new MealEstimate(name, items, null);
+    return new MealEstimate(name, items, null, null, null);
   }
 
   /** Reads the structured output the CLI validated against the schema. */
@@ -90,6 +97,15 @@ public final class MealEstimate {
       information.put("absorption", absorption.information());
     }
     return information;
+  }
+
+  /**
+   * Everything the model said, for the log of AI judgements: the answer the
+   * app got, plus the runs it was picked from.
+   */
+  public JSONObject advice() {
+    return new JSONObject(information())
+      .put("runs", new JSONArray(runs == null ? "[]" : runs));
   }
 
   private double total(ToDoubleFunction<MealEstimateItem> nutrient) {

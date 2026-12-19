@@ -1,5 +1,6 @@
 package de.insulink.api.user.settings.suggestion;
 
+import de.insulink.api.ai.AiOrigin;
 import lombok.RequiredArgsConstructor;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -71,6 +72,11 @@ public final class SettingsSuggestionPrompt {
     """;
 
   private final SettingsSuggestionInput input;
+
+  /** The model asked and the version of the fixed texts, for the AI log. */
+  public AiOrigin origin() {
+    return AiOrigin.ofPrompt(MODEL, SYSTEM_PROMPT, SCHEMA);
+  }
 
   /** What the runner turns into the CLI's flags and stdin. */
   public JSONObject request() {

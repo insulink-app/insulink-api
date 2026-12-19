@@ -29,6 +29,18 @@ public final class ClaudeReply {
       .findFirst();
   }
 
+  /**
+   * The model that wrote the last assistant message, which is the fallback
+   * when the first one was overloaded. Empty when no message came.
+   */
+  public Optional<String> model() {
+    return events().map(line -> line.optJSONObject("message"))
+      .filter(message -> message != null)
+      .map(message -> message.optString("model"))
+      .filter(name -> !name.isBlank())
+      .reduce((first, last) -> last);
+  }
+
   /** Every line that is a JSON object, in order. */
   public Stream<JSONObject> events() {
     return Arrays.stream(stdout.split("\n"))

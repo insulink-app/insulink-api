@@ -1,5 +1,6 @@
 package de.insulink.api.user.settings.suggestion;
 
+import de.insulink.api.ai.AiOrigin;
 import de.insulink.api.claude.ClaudeReply;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,10 +21,22 @@ public final class SettingsSuggestions {
 
   private final String summary;
   private final List<SettingsSuggestion> suggestions;
+  /** Which model and prompt gave the review; null until the suggester says. */
+  private final AiOrigin origin;
 
-  private SettingsSuggestions(String summary, List<SettingsSuggestion> suggestions) {
+  private SettingsSuggestions(String summary, List<SettingsSuggestion> suggestions,
+    AiOrigin origin) {
     this.summary = summary;
     this.suggestions = suggestions;
+    this.origin = origin;
+  }
+
+  public SettingsSuggestions withOrigin(AiOrigin origin) {
+    return new SettingsSuggestions(summary, suggestions, origin);
+  }
+
+  public AiOrigin origin() {
+    return origin;
   }
 
   /** The review in the CLI's output, or empty when the run gave none. */
@@ -43,7 +56,7 @@ public final class SettingsSuggestions {
         .map(SettingsSuggestion::fromJson)
         .flatMap(Optional::stream)
         .limit(MAXIMUM_SUGGESTIONS)
-        .toList());
+        .toList(), null);
   }
 
   /** {@code summary} and {@code suggestions}, as the endpoint answers them. */
