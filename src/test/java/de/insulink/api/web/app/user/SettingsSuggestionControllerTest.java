@@ -1,5 +1,7 @@
 package de.insulink.api.web.app.user;
 
+import de.insulink.api.ai.AiDecision;
+import de.insulink.api.ai.AiDecisionRepository;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.user.settings.suggestion.SettingsSuggester;
 import de.insulink.api.user.settings.suggestion.SettingsSuggestionLimit;
@@ -10,6 +12,8 @@ import de.insulink.api.web.TestAuthentication;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Assertions;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -32,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AppControllerTest(SettingsSuggestionController.class)
 final class SettingsSuggestionControllerTest {
   private static final UUID USER_ID = UUID.randomUUID();
+  private static final UUID DECISION_ID = UUID.randomUUID();
 
   @Autowired
   private MockMvc mockMvc;
@@ -41,10 +47,16 @@ final class SettingsSuggestionControllerTest {
   private SettingsSuggester suggester;
   @MockitoBean
   private SettingsSuggestionLimit limit;
+  @MockitoBean
+  private AiDecisionRepository decisionRepository;
 
   @BeforeEach
   void allowTheCall() {
     Mockito.when(limit.tryAcquire(Mockito.eq(USER_ID), Mockito.anyLong())).thenReturn(true);
+    Mockito.when(decisionRepository.generateAvailableId(Mockito.any()))
+      .thenReturn(CompletableFuture.completedFuture(DECISION_ID));
+    Mockito.when(decisionRepository.save(Mockito.any()))
+      .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
   }
 
   private ResultActions send(String body) throws Exception {
@@ -70,9 +82,14 @@ final class SettingsSuggestionControllerTest {
     send(validBody())
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.summary").value("Fine."))
+      .andExpect(jsonPath("$.decision_id").value(DECISION_ID.toString()))
       .andExpect(jsonPath("$.suggestions[0].setting").value("other"))
       .andExpect(jsonPath("$.suggestions[0].block").isEmpty())
       .andExpect(jsonPath("$.suggestions[0].proposed").hasJsonPath());
+    var logged = ArgumentCaptor.forClass(AiDecision.class);
+    Mockito.verify(decisionRepository).save(logged.capture());
+    Assertions.assertEquals("settings_review", logged.getValue().kind());
+    Assertions.assertEquals(USER_ID, logged.getValue().userId());
   }
 
   @Test

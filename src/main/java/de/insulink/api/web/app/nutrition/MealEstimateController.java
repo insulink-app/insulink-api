@@ -1,5 +1,7 @@
 package de.insulink.api.web.app.nutrition;
 
+import de.insulink.api.ai.AiDecision;
+import de.insulink.api.ai.AiDecisionRepository;
 import de.insulink.api.nutrition.Product;
 import de.insulink.api.nutrition.ProductRepository;
 import de.insulink.api.nutrition.check.ProductCheckRepository;
@@ -22,6 +24,7 @@ import de.insulink.api.web.security.app.AppEndpoint;
 import de.insulink.api.web.security.app.AppRestController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -54,6 +57,7 @@ public final class MealEstimateController extends AppRestController {
   private final ProductRepository productRepository;
   private final ProductCheckRepository productCheckRepository;
   private final ProductLearner productLearner;
+  private final AiDecisionRepository decisionRepository;
 
   private MealEstimateController(
     @Qualifier("authenticationKey") Key authenticationKey,
@@ -61,7 +65,7 @@ public final class MealEstimateController extends AppRestController {
     MealPhotoRepository mealPhotoRepository, MealEstimateProgress progress,
     MealEstimateRuns runs, ProductRepository productRepository,
     ProductCheckRepository productCheckRepository,
-    ProductLearner productLearner
+    ProductLearner productLearner, AiDecisionRepository decisionRepository
   ) {
     super(authenticationKey, userRepository);
     this.estimator = estimator;
@@ -71,6 +75,7 @@ public final class MealEstimateController extends AppRestController {
     this.productRepository = productRepository;
     this.productCheckRepository = productCheckRepository;
     this.productLearner = productLearner;
+    this.decisionRepository = decisionRepository;
   }
 
   /**
@@ -178,13 +183,21 @@ public final class MealEstimateController extends AppRestController {
     return ApiResponse.error(1601, "estimate unavailable");
   }
 
-  /** Stores the first image with the estimate. */
+  /**
+   * Stores the first image with the estimate, and the estimate with every run
+   * in the log of AI judgements under the photo's id: the app reports what it
+   * dosed against the {@code photo_id} it already keeps. An estimate that
+   * cannot be logged is not answered.
+   */
   private CompletableFuture<MealPhoto> keep(
     UUID userId, MealImages images, MealEstimate estimate
   ) {
     return mealPhotoRepository.generateAvailableId(UUID::randomUUID)
       .thenCompose(id -> mealPhotoRepository.save(
-        MealPhoto.of(id, userId, images, estimate)));
+        MealPhoto.of(id, userId, images, estimate)))
+      .thenCompose(photo -> decisionRepository.save(AiDecision.of(photo.id(),
+          userId, AiDecision.MEAL_ESTIMATE, estimate.origin(), estimate.advice()))
+        .thenApply(_ -> photo));
   }
 
   /**

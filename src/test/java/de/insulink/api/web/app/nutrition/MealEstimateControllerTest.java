@@ -1,5 +1,8 @@
 package de.insulink.api.web.app.nutrition;
 
+import de.insulink.api.ai.AiDecision;
+import de.insulink.api.ai.AiDecisionRepository;
+import de.insulink.api.ai.AiOrigin;
 import de.insulink.api.nutrition.estimate.MealEstimate;
 import de.insulink.api.nutrition.estimate.MealEstimateItem;
 import de.insulink.api.nutrition.estimate.MealEstimateLimit;
@@ -72,6 +75,8 @@ final class MealEstimateControllerTest {
   private ProductCheckRepository productCheckRepository;
   @MockitoBean
   private ProductLearner productLearner;
+  @MockitoBean
+  private AiDecisionRepository decisionRepository;
   private final MealEstimateRun run = MealEstimateRun.create("run");
 
   @BeforeEach
@@ -79,6 +84,8 @@ final class MealEstimateControllerTest {
     Mockito.when(mealPhotoRepository.generateAvailableId(Mockito.any()))
       .thenReturn(CompletableFuture.completedFuture(PHOTO_ID));
     Mockito.when(mealPhotoRepository.save(Mockito.any()))
+      .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
+    Mockito.when(decisionRepository.save(Mockito.any()))
       .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
     estimatesToday(0L);
     Mockito.when(productRepository.findByUserIdOrderByOrderIndex(USER_ID))
@@ -126,6 +133,36 @@ final class MealEstimateControllerTest {
     Assertions.assertEquals(USER_ID, saved.getValue().userId());
     Assertions.assertArrayEquals(JPEG, saved.getValue().image());
     Assertions.assertEquals(72, saved.getValue().carbs());
+  }
+
+  @Test
+  void theEstimateIsLoggedUnderThePhotoIdWithItsOriginAndRuns() throws Exception {
+    estimatorAnswers(CompletableFuture.completedFuture(
+      MealEstimate.create("Reis", List.of(
+          MealEstimateItem.create("Reis", 0, 300, 84, 1, 7, 390, "estimate")))
+        .withOrigin(new AiOrigin("claude-opus", "abc123"))
+        .withRuns("[{\"answered\":true,\"carbs\":84.0},{\"answered\":false}]")));
+    send(JPEG).andExpect(status().isOk());
+    var logged = ArgumentCaptor.forClass(AiDecision.class);
+    Mockito.verify(decisionRepository).save(logged.capture());
+    var information = logged.getValue().information();
+    Assertions.assertEquals(PHOTO_ID.toString(), information.get("id"));
+    Assertions.assertEquals("meal_estimate", information.get("kind"));
+    Assertions.assertEquals("claude-opus", information.get("model"));
+    Assertions.assertEquals("abc123", information.get("prompt_version"));
+    Assertions.assertNull(information.get("outcome"));
+    var advice = (Map<?, ?>) information.get("advice");
+    Assertions.assertEquals(2, ((List<?>) advice.get("runs")).size());
+  }
+
+  @Test
+  void anEstimateThatCannotBeLoggedIsNotAnswered() throws Exception {
+    Mockito.when(decisionRepository.save(Mockito.any()))
+      .thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
+    estimatorAnswers(CompletableFuture.completedFuture(
+      MealEstimate.create("Reis", List.of(
+        MealEstimateItem.create("Reis", 0, 300, 84, 1, 7, 390, "estimate")))));
+    send(JPEG).andExpect(jsonPath("$.error.code").value(1601));
   }
 
   @Test

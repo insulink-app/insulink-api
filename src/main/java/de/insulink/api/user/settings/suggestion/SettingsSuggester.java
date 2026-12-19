@@ -1,5 +1,6 @@
 package de.insulink.api.user.settings.suggestion;
 
+import de.insulink.api.ai.AiOrigin;
 import de.insulink.api.claude.ClaudeReply;
 import de.insulink.api.claude.ClaudeRunnerClient;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +34,7 @@ public final class SettingsSuggester {
     var prompt = SettingsSuggestionPrompt.create(input);
     try {
       return CompletableFuture.supplyAsync(() -> complete(prompt), queue)
-        .thenApply(this::parse);
+        .thenApply(stdout -> parse(stdout, prompt.origin()));
     } catch (RejectedExecutionException exception) {
       return CompletableFuture.failedFuture(exception);
     }
@@ -48,9 +49,10 @@ public final class SettingsSuggester {
   }
 
   /** The review, or a failure that carries what the CLI said instead. */
-  private SettingsSuggestions parse(String stdout) {
+  private SettingsSuggestions parse(String stdout, AiOrigin asked) {
     var reply = ClaudeReply.create(stdout);
     return SettingsSuggestions.fromReply(reply)
+      .map(review -> review.withOrigin(asked.answeredBy(reply.model())))
       .orElseThrow(() -> new CompletionException(
         new IllegalStateException("no suggestions, CLI said: " + reply.lastLine())));
   }
