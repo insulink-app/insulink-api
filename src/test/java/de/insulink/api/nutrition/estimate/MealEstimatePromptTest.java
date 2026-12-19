@@ -60,6 +60,14 @@ final class MealEstimatePromptTest {
   }
 
   @Test
+  void theAbsorptionIsJudgedAfterTheItemsAndAlwaysAsked() {
+    var schema = prompt("de").request().getString("json_schema");
+    Assertions.assertTrue(schema.indexOf("\"items\"") < schema.indexOf("\"absorption\""));
+    Assertions.assertTrue(new JSONObject(schema).getJSONArray("required").toList()
+      .contains("absorption"));
+  }
+
+  @Test
   void everyPhotoGoesOverStdinBeforeTheAsk() {
     var second = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x02};
     var images = MealImages.create(List.of(MealImage.create(JPEG), MealImage.create(second)));

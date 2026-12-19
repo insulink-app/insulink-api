@@ -10,7 +10,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -54,10 +56,15 @@ public final class MealPhoto {
    */
   @Column(name = "items", updatable = false, columnDefinition = "TEXT")
   private String items;
+  /** The {@link MealAbsorption} as JSON, null when the estimate had none. */
+  @Column(name = "absorption", updatable = false, columnDefinition = "TEXT")
+  private String absorption;
 
   /** The estimate this photo was stored with. */
   public MealEstimate estimate() {
-    return MealEstimate.create(name, MealEstimate.parseItems(new JSONArray(items)));
+    return MealEstimate.create(name, MealEstimate.parseItems(new JSONArray(items)))
+      .withAbsorption(Optional.ofNullable(absorption).map(JSONObject::new)
+        .flatMap(MealAbsorption::fromJson).orElse(null));
   }
 
   /**
@@ -68,6 +75,8 @@ public final class MealPhoto {
     MealEstimate estimate) {
     return create(id, userId, System.currentTimeMillis(), images.first().bytes(),
       estimate.name(), estimate.grams(), estimate.carbs(), estimate.fat(),
-      estimate.protein(), estimate.kcal(), estimate.itemsJson());
+      estimate.protein(), estimate.kcal(), estimate.itemsJson(),
+      Optional.ofNullable(estimate.absorption()).map(MealAbsorption::json)
+        .orElse(null));
   }
 }

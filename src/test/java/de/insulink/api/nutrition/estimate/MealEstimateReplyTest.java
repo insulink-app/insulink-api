@@ -36,6 +36,26 @@ final class MealEstimateReplyTest {
   }
 
   @Test
+  void anEstimateWithoutAbsorptionHasNone() {
+    var estimate = MealEstimateReply.create(RESULT).estimate().orElseThrow();
+    Assertions.assertNull(estimate.absorption());
+    Assertions.assertFalse(estimate.information().containsKey("absorption"));
+  }
+
+  @Test
+  void theAbsorptionRidesWithTheEstimate() {
+    var slow = RESULT.replace("\"name\":\"Brot mit Banane\",",
+      "\"name\":\"Brot mit Banane\",\"absorption\":{\"speed\":\"slow\","
+        + "\"now_percent\":50,\"over_minutes\":90,\"reason\":\"Fett\"},");
+    var estimate = MealEstimateReply.create(slow).estimate().orElseThrow();
+    Assertions.assertEquals(50, estimate.absorption().nowPercent());
+    Assertions.assertEquals(
+      java.util.Map.of("speed", "slow", "now_percent", 50, "over_minutes", 90,
+        "reason", "Fett"),
+      estimate.information().get("absorption"));
+  }
+
+  @Test
   void anErrorResultGivesNoEstimate() {
     var failed = RESULT.replace("\"is_error\":false", "\"is_error\":true");
     Assertions.assertTrue(MealEstimateReply.create(failed).estimate().isEmpty());

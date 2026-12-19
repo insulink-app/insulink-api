@@ -27,7 +27,7 @@ public final class MealEstimatePrompt {
   private static final String SYSTEM_PROMPT = String.join(" ",
     "You estimate the nutrition of a meal from its photos for a diabetes diary.",
     "The carbohydrates set an insulin dose, so too much is as harmful as too",
-    "little. Work in three steps, in the order of the answer's fields.",
+    "little. Work in four steps, in the order of the answer's fields.",
     "Step 1, visible_text: every brand, product name, size and nutrition value",
     "you can read on packaging, labels or menus, empty when there is none.",
     "Step 2, counting: a wrong count is the most common and the most costly",
@@ -107,6 +107,23 @@ public final class MealEstimatePrompt {
     "nutrition tables (for example mixed rye bread 42 g carbohydrates, banana",
     "21 g). Scale them to the item's weight. Give every item's values for its",
     "weight, not per 100 g.",
+    "Step 4, absorption: how fast the carbohydrates of the WHOLE meal reach",
+    "the blood, which decides whether its insulin is given at once or split.",
+    "speed is fast when they are mostly sugar or refined starch with little",
+    "fat, protein or fibre: juice, lemonade, sweets, fruit, white bread or",
+    "toast, rice, also fried rice, potatoes, cereals. It is slow only when",
+    "much fat or protein delays the stomach: pizza, kebab, burger, fries,",
+    "pasta in a cream or cheese sauce, fried or breaded food with a fatty",
+    "side, or mostly legumes. Everything between is medium. The amount does",
+    "not make a meal slow: a large plate of rice is still fast.",
+    "now_percent is the share of the insulin to give at once and",
+    "over_minutes the time to spread the rest over. A fast or medium meal",
+    "takes now_percent 100 and over_minutes 0. A slow meal takes 75, 50 or 25",
+    "now, less the more of its energy comes from fat, and 60 to 120 minutes,",
+    "longer the fattier and larger it is; 30 minutes only for a drink sipped",
+    "over that time. When unsure between two answers, take the one with more",
+    "insulin at once and the shorter time. reason is one short sentence for",
+    "the user naming the foods that decided it, without numbers.",
     "name is a short name for the whole meal, at most three words. When the",
     "photo shows no food,",
     "return an empty item list.");
@@ -116,6 +133,7 @@ public final class MealEstimatePrompt {
    * packaging before it writes a single number. Likewise count and piece_grams
    * come before grams, so every weight starts from pieces counted one by one;
    * the server keeps the count, so the app can correct it without a new photo.
+   * absorption comes after the items, so it is judged from the foods listed.
    */
   private static final String SCHEMA = """
     {"type": "object",
@@ -137,8 +155,15 @@ public final class MealEstimatePrompt {
            "source": {"type": "string",
              "enum": ["packaging", "database", "web", "estimate"]}},
          "required": ["name", "count", "piece_grams", "grams", "carbs", "fat",
-           "protein", "kcal", "brand", "source"]}}},
-     "required": ["visible_text", "name", "items"]}
+           "protein", "kcal", "brand", "source"]}},
+       "absorption": {"type": "object",
+         "properties": {
+           "speed": {"type": "string", "enum": ["fast", "medium", "slow"]},
+           "now_percent": {"type": "integer", "enum": [100, 75, 50, 25]},
+           "over_minutes": {"type": "integer", "enum": [0, 30, 60, 90, 120]},
+           "reason": {"type": "string"}},
+         "required": ["speed", "now_percent", "over_minutes", "reason"]}},
+     "required": ["visible_text", "name", "items", "absorption"]}
     """;
 
   private final MealImages images;
@@ -175,10 +200,13 @@ public final class MealEstimatePrompt {
       .put("data", image.base64()));
   }
 
-  /** The names come back in the app's language; anything unknown is English. */
+  /**
+   * The names and the absorption reason come back in the app's language;
+   * anything unknown is English.
+   */
   private String question() {
     var languageName = "de".equals(language) ? "German" : "English";
-    return "Estimate this meal. Write the meal name and the food names in "
-      + languageName + ".";
+    return "Estimate this meal. Write the meal name, the food names and the "
+      + "absorption reason in " + languageName + ".";
   }
 }
