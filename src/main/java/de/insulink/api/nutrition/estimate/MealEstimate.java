@@ -1,7 +1,9 @@
 package de.insulink.api.nutrition.estimate;
 
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import lombok.With;
 import lombok.experimental.Accessors;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -9,6 +11,7 @@ import org.json.JSONObject;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.IntStream;
 
@@ -17,17 +20,27 @@ import java.util.stream.IntStream;
  * on it as a {@link MealEstimateItem}. The totals are the sums of the items, so
  * they can never disagree with the breakdown the user sees. A guess to be
  * checked by the user, never a dose input on its own. No items means no food.
+ * {@code absorption} is null when the model gave none, as for every estimate
+ * stored before it existed.
  */
 @Getter
 @Accessors(fluent = true)
-@RequiredArgsConstructor(staticName = "create")
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MealEstimate {
   private final String name;
   private final List<MealEstimateItem> items;
+  @With
+  private final MealAbsorption absorption;
+
+  public static MealEstimate create(String name, List<MealEstimateItem> items) {
+    return new MealEstimate(name, items, null);
+  }
 
   /** Reads the structured output the CLI validated against the schema. */
   public static MealEstimate fromJson(JSONObject json) {
-    return create(json.getString("name"), parseItems(json.getJSONArray("items")));
+    return create(json.getString("name"), parseItems(json.getJSONArray("items")))
+      .withAbsorption(Optional.ofNullable(json.optJSONObject("absorption"))
+        .flatMap(MealAbsorption::fromJson).orElse(null));
   }
 
   /** The items of a JSON array, as the schema and {@link #itemsJson()} write them. */
@@ -63,13 +76,19 @@ public final class MealEstimate {
       .toString();
   }
 
-  /** The totals and the items as the snake_case response fields. */
+  /**
+   * The totals and the items as the snake_case response fields, with the
+   * absorption when there is one.
+   */
   public Map<String, Object> information() {
     var information = new HashMap<String, Object>(Map.of("name", name,
       "grams", grams(), "carbs", carbs(), "fat", fat(), "protein", protein(),
       "kcal", kcal()));
     information.put("items",
       items.stream().map(MealEstimateItem::information).toList());
+    if (absorption != null) {
+      information.put("absorption", absorption.information());
+    }
     return information;
   }
 

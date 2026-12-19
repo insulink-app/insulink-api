@@ -42,6 +42,32 @@ The estimate is a starting point. The app puts the carbohydrates into the bolus
 calculator's editable carbs field, where the user checks them before the dose is
 confirmed. The meal is logged with the estimate as an entry carrying `photo_id`.
 
+## Absorption and split
+
+Besides the foods, the model judges how fast the WHOLE meal reaches the blood
+(`MealAbsorption`), returned as `absorption`:
+
+```
+"absorption": {"speed": "slow", "now_percent": 50, "over_minutes": 90,
+               "reason": "Kebab meat and sauce delay the bread."}
+```
+
+`speed` is `fast`, `medium` or `slow`. `now_percent` is the share of the bolus
+to give at once and `over_minutes` the time to spread the rest over, in the
+steps the app's split controls offer (25/50/75 %, 30 to 120 min). Only a slow
+meal is split: a fast or medium one always reads 100 % over 0 minutes, and so
+does a slow one whose share or time the app could not set. The server enforces
+that whatever the model wrote, because insulin held back for a meal that
+arrives quickly comes after the peak. The prompt says the amount does not make
+a meal slow; a split by carbohydrates alone once held back half the insulin
+for a large plate of fried rice.
+
+It is a suggestion for the split controls, shown with its reason, and the user
+confirms or changes it before any dose. An estimate without a usable
+`absorption` (an old stored one, a malformed answer) carries none, and the app
+falls back to its own carbohydrate and fat limits. Stored on the photo as JSON
+(`nutrition_meal_photos.absorption`, nullable).
+
 ## How it runs
 
 The Claude Code CLI runs in its own container, `claude-runner`, which also
