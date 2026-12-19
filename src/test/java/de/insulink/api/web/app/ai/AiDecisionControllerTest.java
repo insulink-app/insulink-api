@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -65,7 +66,11 @@ final class AiDecisionControllerTest {
   void aReportIsWrittenOntoTheUsersOwnJudgement() throws Exception {
     var decision = stored(USER_ID);
     report("automatic").andExpect(jsonPath("$.success").value(true));
-    Assertions.assertEquals("automatic", decision.outcome());
+    report("changed").andExpect(jsonPath("$.success").value(true));
+    Assertions.assertEquals("changed", decision.outcome());
+    var reports = (List<?>) decision.information().get("applied");
+    Assertions.assertEquals(2, reports.size());
+    Assertions.assertEquals("automatic", ((Map<?, ?>) reports.getFirst()).get("outcome"));
     Assertions.assertTrue(decision.applied().contains("now_percent"));
     Assertions.assertNotNull(decision.decidedAt());
   }
@@ -95,6 +100,7 @@ final class AiDecisionControllerTest {
       .andExpect(jsonPath("$.decisions[0].model").value("claude-opus"))
       .andExpect(jsonPath("$.decisions[0].prompt_version").value("abc123"))
       .andExpect(jsonPath("$.decisions[0].advice.carbs").value(84))
-      .andExpect(jsonPath("$.decisions[0].outcome").isEmpty());
+      .andExpect(jsonPath("$.decisions[0].outcome").isEmpty())
+      .andExpect(jsonPath("$.decisions[0].applied").isEmpty());
   }
 }

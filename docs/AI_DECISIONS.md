@@ -14,7 +14,8 @@ judgement (`AiDecision`).
 | `model` | the model that answered, the fallback included; the alias asked for when the run names none |
 | `prompt_version` | a 12 character hash of the fixed prompt texts (system prompt and schema), which moves by itself when they change |
 | `advice` | everything the model said, as JSON |
-| `outcome`, `applied`, `decided_at` | what the app reported, null until it does |
+| `outcome`, `decided_at` | the latest report's outcome and time, null until the app reports |
+| `applied` | every report as a JSON array of `at`, `outcome` and `values`; it only grows |
 
 ## What `advice` holds
 
@@ -33,7 +34,8 @@ that could not be documented does not reach the app.
 ## The outcome
 
 `POST /ai/decisions/outcome/` with `id`, `outcome` and optionally `applied`,
-the values actually used.
+the values actually used. Each call adds a report, none replaces an earlier
+one: a settings review is adopted row by row.
 
 | `outcome` | Means |
 |---|---|
@@ -42,15 +44,14 @@ the values actually used.
 | `changed` | taken with other values |
 | `discarded` | not taken |
 
-A later report replaces an earlier one. 1900 for a row that does not exist or
-is someone else's, 1901 for an unknown outcome or an `applied` over 8000
-characters. A row with no outcome was never reported on, which an app older
+1900 for a row that does not exist or is someone else's, 1901 for an unknown
+outcome or once the reports of one row pass 16000 characters. A row with no outcome was never reported on, which an app older
 than this log leaves for every judgement.
 
 ## Reading it
 
 `GET /ai/decisions/find/` answers `decisions`, every row oldest first, with
-`advice` and `applied` as nested objects. The panel's account export reads it.
+`advice` as a nested object and `applied` as the list of reports. The panel's account export reads it.
 
 The data chat is not logged: it answers questions and proposes nothing the app
 can apply.

@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.HashMap;
@@ -28,7 +29,10 @@ import java.util.UUID;
  *
  * {@code outcome} and {@code applied} are what the app reports afterwards and
  * stay null until it does: a judgement nobody reported on was not acted on as
- * far as this record knows. Times are epoch milliseconds.
+ * far as this record knows. {@code applied} only grows: it is the JSON array
+ * of every report, each with its own outcome and time, and {@code outcome} is
+ * the latest. A settings review is adopted row by row, and no tap may write
+ * over the one before. Times are epoch milliseconds.
  */
 @Entity
 @Table(name = "ai_decisions",
@@ -46,8 +50,8 @@ public final class AiDecision {
    */
   private static final Set<String> OUTCOMES =
     Set.of("automatic", "accepted", "changed", "discarded");
-  /** Room for a list of adopted settings; anything longer is not a report. */
-  private static final int MAXIMUM_APPLIED_LENGTH = 8000;
+  /** Room for every row of a review adopted one by one; past it nothing is added. */
+  private static final int MAXIMUM_APPLIED_LENGTH = 16000;
 
   @Id
   @Column(name = "id", nullable = false, updatable = false)
@@ -81,25 +85,27 @@ public final class AiDecision {
       null, null, null);
   }
 
-  /** Whether {@code outcome} with {@code applied} is a report this record takes. */
-  public boolean takes(String outcome, JSONObject applied) {
+  /** Whether {@code outcome} with {@code values} is a report this record takes. */
+  public boolean takes(String outcome, JSONObject values) {
     return OUTCOMES.contains(outcome)
-      && applied.toString().length() <= MAXIMUM_APPLIED_LENGTH;
+      && reports().toString().length() + values.toString().length()
+        <= MAXIMUM_APPLIED_LENGTH;
   }
 
-  /**
-   * Notes what became of the judgement. A later report replaces an earlier
-   * one: the settings review is adopted row by row, and each tap sends the
-   * whole list so far.
-   */
-  public AiDecision decide(String outcome, JSONObject applied) {
-    this.outcome = outcome;
-    this.applied = applied.toString();
+  /** Adds a report of what became of the judgement, with the values used. */
+  public AiDecision decide(String outcome, JSONObject values) {
     this.decidedAt = System.currentTimeMillis();
+    this.outcome = outcome;
+    this.applied = reports().put(new JSONObject().put("at", decidedAt)
+      .put("outcome", outcome).put("values", values)).toString();
     return this;
   }
 
-  /** The snake_case fields, advice and applied values as nested objects. */
+  private JSONArray reports() {
+    return new JSONArray(applied == null ? "[]" : applied);
+  }
+
+  /** The snake_case fields, advice and the reports as nested values. */
   public Map<String, Object> information() {
     var information = new HashMap<String, Object>();
     information.put("id", id.toString());
@@ -109,9 +115,7 @@ public final class AiDecision {
     information.put("prompt_version", promptVersion);
     information.put("advice", new JSONObject(advice).toMap());
     information.put("outcome", outcome);
-    information.put("applied",
-      Optional.ofNullable(applied).map(JSONObject::new).map(JSONObject::toMap)
-        .orElse(null));
+    information.put("applied", reports().toList());
     information.put("decided_at", decidedAt);
     return information;
   }

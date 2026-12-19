@@ -55,7 +55,8 @@ public final class AiDecisionController extends AppRestController {
    * Takes {@code id}, {@code outcome} (automatic, accepted, changed or
    * discarded) and optionally {@code applied}, the values actually used.
    * 1900 when there is no such judgement or it is someone else's, 1901 for an
-   * unknown outcome or an {@code applied} too large to be one.
+   * unknown outcome or once the judgement's reports are full. Each call adds
+   * a report; none replaces an earlier one.
    */
   @AppEndpoint
   @RequestMapping(path = "/ai/decisions/outcome/", method = RequestMethod.POST)
