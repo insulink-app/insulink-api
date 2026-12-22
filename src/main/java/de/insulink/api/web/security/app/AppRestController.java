@@ -76,6 +76,14 @@ public class AppRestController {
   }
 
   /**
+   * The client address as the proxy reports it, which the attempt limits
+   * count on. Read on the request thread, before any async step.
+   */
+  protected String findClientAddress(HttpServletRequest request) {
+    return String.valueOf(request.getHeader("X-Real-IP"));
+  }
+
+  /**
    * Is used to find the api key that is sent via a request
    * @param request The request
    * @return The api key

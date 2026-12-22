@@ -6,10 +6,21 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/**
+ * Password hashes. New ones are Argon2id, the variant recommended for
+ * passwords. The hashes written before the switch are Argon2i and keep
+ * verifying: the library checks a hash only against the variant it is asked
+ * for, so the variant is read off the stored hash and the matching one used.
+ */
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Hashing {
-  private final Argon2 argon2 = Argon2Factory.create();
+  private static final String LEGACY_PREFIX = "$argon2i$";
+
+  private final Argon2 argon2 =
+    Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2id);
+  private final Argon2 legacyArgon2 =
+    Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2i);
 
   public String hash(String input) {
     var password = input.toCharArray();
@@ -22,10 +33,11 @@ public final class Hashing {
 
   public boolean matches(String input, String hash) {
     var password = input.toCharArray();
+    var verifier = hash.startsWith(LEGACY_PREFIX) ? legacyArgon2 : argon2;
     try {
-      return argon2.verify(hash, password);
+      return verifier.verify(hash, password);
     } finally {
-      argon2.wipeArray(password);
+      verifier.wipeArray(password);
     }
   }
 }

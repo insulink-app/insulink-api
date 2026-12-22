@@ -16,6 +16,8 @@ public class WebModule {
   WebConfiguration apiConfiguration(INIConfiguration file) {
     var configuration = WebConfiguration.create();
     configuration.load(file);
+    SigningKeyAudit.create(configuration.authenticationKey(),
+      configuration.refreshKey()).logProblems();
     return configuration;
   }
 

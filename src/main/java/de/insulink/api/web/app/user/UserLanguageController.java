@@ -26,6 +26,7 @@ public final class UserLanguageController extends AppRestController {
     super(authenticationKey, userRepository);
   }
 
+  /** 1000 for a language the clients do not offer. */
   @AppEndpoint
   @RequestMapping(path = "/user/language/change/", method = RequestMethod.POST)
   public CompletableFuture<ApiResponse> changeUserLanguage(
@@ -34,6 +35,9 @@ public final class UserLanguageController extends AppRestController {
   ) {
     var body = ApiRequestBody.of(payload, response);
     var language = body.getString("language");
+    if (!User.SUPPORTED_LANGUAGES.contains(language)) {
+      return ApiResponse.error(1000).future();
+    }
     return findUser(request)
       .thenCompose(user -> changeUserLanguage(user, language));
   }

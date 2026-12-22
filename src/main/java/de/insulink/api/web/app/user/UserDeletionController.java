@@ -1,6 +1,5 @@
 package de.insulink.api.web.app.user;
 
-import de.insulink.api.hashing.Hashing;
 import de.insulink.api.user.AccountEraser;
 import de.insulink.api.user.User;
 import de.insulink.api.user.UserRepository;
@@ -25,19 +24,20 @@ import java.util.concurrent.CompletableFuture;
  */
 @RestController
 public final class UserDeletionController extends AppRestController {
-  private final Hashing hashing;
+  private final PasswordConfirmation confirmation;
   private final AccountEraser eraser;
 
   private UserDeletionController(
     @Qualifier("authenticationKey") Key authenticationKey,
-    UserRepository userRepository, Hashing hashing, AccountEraser eraser
+    UserRepository userRepository, PasswordConfirmation confirmation,
+    AccountEraser eraser
   ) {
     super(authenticationKey, userRepository);
-    this.hashing = hashing;
+    this.confirmation = confirmation;
     this.eraser = eraser;
   }
 
-  /** 1000 for a wrong password. */
+  /** 1000 for a wrong password, 1003 after too many wrong ones. */
   @AppEndpoint
   @RequestMapping(path = "/user/delete/", method = RequestMethod.POST)
   public CompletableFuture<ApiResponse> deleteUser(
@@ -45,12 +45,17 @@ public final class UserDeletionController extends AppRestController {
     HttpServletResponse response
   ) {
     var password = ApiRequestBody.of(payload, response).getString("password");
-    return findUser(request).thenCompose(user -> deleteUser(user, password));
+    var address = findClientAddress(request);
+    return findUser(request)
+      .thenCompose(user -> deleteUser(user, password, address));
   }
 
-  private CompletableFuture<ApiResponse> deleteUser(User user, String password) {
-    if (user == null || !hashing.matches(password, user.password())) {
-      return ApiResponse.error(1000).future();
+  private CompletableFuture<ApiResponse> deleteUser(
+    User user, String password, String address
+  ) {
+    var refusal = confirmation.refusal(user, password, address);
+    if (refusal.isPresent()) {
+      return refusal.get().future();
     }
     return eraser.erase(user.id()).thenApply(_ -> ApiResponse.success());
   }

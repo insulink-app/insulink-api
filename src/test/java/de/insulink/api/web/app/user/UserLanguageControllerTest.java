@@ -75,4 +75,24 @@ final class UserLanguageControllerTest {
     Assertions.assertEquals("hash", user.password());
     Assertions.assertTrue(user.compliant());
   }
+
+  @Test
+  void aLanguageTheClientsDoNotOfferIsRefused() throws Exception {
+    for (var language : new String[]{"fr", "DE", "", "en-US"}) {
+      endpoint.call(post("/user/language/change/")
+          .header("Authorization", TestAuthentication.bearer(USER_ID))
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"language\": \"" + language + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value(1000));
+    }
+    Mockito.verify(userRepository, Mockito.never()).save(Mockito.any());
+    Assertions.assertEquals("de", user.language());
+  }
+
+  @Test
+  void bothOfferedLanguagesAreAccepted() throws Exception {
+    changeLanguage("en");
+    changeLanguage("de");
+  }
 }

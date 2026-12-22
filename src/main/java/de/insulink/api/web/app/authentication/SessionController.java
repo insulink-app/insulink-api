@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.security.Key;
 import java.util.Date;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -101,17 +100,21 @@ public final class SessionController extends AuthenticationController {
     return newRefreshToken;
   }
 
+  /**
+   * Closes the session the token names. Guarded like every other session
+   * endpoint, so the filter has checked the token before it is read here: an
+   * expired one answers 417 and the client refreshes and retries, instead of
+   * the logout failing and the session staying open.
+   */
+  @AppEndpoint
   @RequestMapping(path = "/logout/", method = RequestMethod.GET)
   public CompletableFuture<Void> logout(
     HttpServletRequest request
   ) {
     var sessionId = findSessionId(request);
-    return findUser(request)
-      .exceptionally(_ -> null)
-      .thenCompose(user -> user == null ?
-        CompletableFuture.completedFuture(null) :
-        sessionRepository().findById(sessionId).thenApply(Optional::get)
-          .thenCompose(this::closeSession));
+    return sessionRepository().findById(sessionId)
+      .thenCompose(session -> session.map(this::closeSession)
+        .orElseGet(() -> CompletableFuture.completedFuture(null)));
   }
 
   private CompletableFuture<Void> closeSession(UserSession session) {

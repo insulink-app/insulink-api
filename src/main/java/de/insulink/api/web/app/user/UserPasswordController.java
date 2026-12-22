@@ -29,23 +29,27 @@ import java.util.concurrent.CompletableFuture;
 @RestController
 public final class UserPasswordController extends AppRestController {
   private final Hashing hashing;
+  private final PasswordConfirmation confirmation;
   private final UserSessionRepository sessionRepository;
   private final UserKeyRepository keyRepository;
 
   private UserPasswordController(
     @Qualifier("authenticationKey") Key authenticationKey,
     UserRepository userRepository, Hashing hashing,
-    UserSessionRepository sessionRepository, UserKeyRepository keyRepository
+    PasswordConfirmation confirmation, UserSessionRepository sessionRepository,
+    UserKeyRepository keyRepository
   ) {
     super(authenticationKey, userRepository);
     this.hashing = hashing;
+    this.confirmation = confirmation;
     this.sessionRepository = sessionRepository;
     this.keyRepository = keyRepository;
   }
 
   /**
-   * 1000 for a wrong current password, 1001 for a malformed {@code key}, 1005
-   * for a new password below the minimum length, 1006 when the account holds a
+   * 1000 for a wrong current password, 1003 after too many wrong ones, 1001
+   * for a malformed {@code key}, 1005 for a new password below the minimum
+   * length, 1006 when the account holds a
    * wrapped key and the request brings none. The {@code key} is the data key
    * wrapped for the new password; it is stored with the change, so the key and
    * the password never disagree. A change without it would leave the key
@@ -69,7 +73,7 @@ public final class UserPasswordController extends AppRestController {
       return ApiResponse.error(1001).future();
     }
     var change = new PasswordChange(body.getString("password"), newPassword,
-      key, findSessionId(request));
+      key, findSessionId(request), findClientAddress(request));
     return findUser(request).thenCompose(user -> keyRepository
       .existsById(findUserId(request))
       .thenCompose(hasKey -> changeUserPassword(user, change, hasKey)));
@@ -78,8 +82,10 @@ public final class UserPasswordController extends AppRestController {
   private CompletableFuture<ApiResponse> changeUserPassword(
     User user, PasswordChange change, boolean hasKey
   ) {
-    if (user == null || !hashing.matches(change.currentPassword(), user.password())) {
-      return ApiResponse.error(1000).future();
+    var refusal = confirmation.refusal(user, change.currentPassword(),
+      change.address());
+    if (refusal.isPresent()) {
+      return refusal.get().future();
     }
     if (hasKey && change.key() == null) {
       return ApiResponse.error(1006).future();
@@ -116,7 +122,8 @@ public final class UserPasswordController extends AppRestController {
   }
 
   private record PasswordChange(
-    String currentPassword, String newPassword, UserKey key, UUID keptSessionId
+    String currentPassword, String newPassword, UserKey key, UUID keptSessionId,
+    String address
   ) {
   }
 }

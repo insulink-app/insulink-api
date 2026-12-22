@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -24,6 +25,13 @@ public final class User {
    * in with an older, shorter one keeps working.
    */
   public static final int MINIMUM_PASSWORD_LENGTH = 10;
+  /**
+   * The longest name a rename may set. The app's field takes 50 characters;
+   * this leaves room above it.
+   */
+  public static final int MAXIMUM_NAME_LENGTH = 100;
+  /** The languages the clients offer; a language change takes nothing else. */
+  public static final Set<String> SUPPORTED_LANGUAGES = Set.of("de", "en");
 
   @Id
   @Column(name = "id", nullable = false, updatable = false)

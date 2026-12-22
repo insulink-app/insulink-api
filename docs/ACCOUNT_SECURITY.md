@@ -15,7 +15,9 @@ path counts as guarded (fail closed).
 A token only passes while the session it names is `ACTIVE` and belongs to the
 same user, so a logout or a password change ends it at once rather than when
 the 10 minute token runs out. Status codes stay as the clients expect them:
-417 = refresh and retry, 403 = the session is over.
+417 = refresh and retry, 403 = the session is over. `/logout/` is guarded like
+the rest, so a logout with an expired token answers 417 and goes through after
+the client's refresh.
 
 ## Sessions and refresh tokens
 
@@ -44,11 +46,20 @@ the 10 minute token runs out. Status codes stay as the clients expect them:
 ## Signing in
 
 `SignInThrottle` refuses sign-ins (1003) after 5 failures for one account name
-or 20 from one client address within 15 minutes. It is in memory: a restart
-resets it. nginx adds a per-address rate limit on `/v1/signin/`, `/v1/signup/`
+or 20 from one client address within 15 minutes. An attempt is counted before
+its password is verified and taken back when the password is right, so
+attempts sent at the same time cannot all pass. The password asked again
+inside a session (password change, key change, deletion) goes through the same
+throttle (`PasswordConfirmation`): it counts on the account name, so it shares
+the sign-in limit, and on the account id, which a rename does not reset. It is
+in memory: a restart resets it. nginx adds a per-address rate limit on `/v1/signin/`, `/v1/signup/`
 and `/v1/refresh/` for both hosts (`proxy/default.conf`). An unknown name
 costs one hash check like a wrong password, so timing does not reveal which
 names exist.
+
+Passwords are hashed with Argon2id. Hashes from before that switch are Argon2i
+and keep verifying (`Hashing` picks the variant off the stored hash); they are
+not rewritten.
 
 New passwords (sign-up, password change) need at least
 `User.MINIMUM_PASSWORD_LENGTH` (10) characters; older, shorter ones still sign
@@ -79,7 +90,24 @@ exists on its next daily run.
 | 1003 | sign-in | too many failed attempts, try later |
 | 1005 | sign-up, password change | new password shorter than 10 characters |
 | 1000 | password change, key change, delete | wrong current password |
+| 1003 | password change, key change, delete | too many wrong passwords, try later |
+| 1000 | name change | blank name or more than 100 characters |
+| 1007 | name change | another account has that name |
+| 1000 | language change | not a language the clients offer (`de`, `en`) |
 | 1001 | password change, key change | `key` is not a JSON object of at most 4 KB |
 | 1006 | password change | the account holds a wrapped key and the request brings no re-wrapped one |
 | 1000 | key find | the account has no key yet |
-| 1603 | meal estimate | the day's 30 estimates are used up |
+| 1603 | meal estimate | the day's 30 kept estimates or 60 attempts are used up |
+
+## Request size
+
+A list a sync or report endpoint takes has a ceiling far above what the app
+sends (`ApiRequestBody.getObjectList(key, maximum)`). A longer list answers 413
+and stores nothing. It is refused instead of cut short because a replace-all
+sync would otherwise drop the entries past the cut.
+
+## Signing keys
+
+At startup `SigningKeyAudit` logs an error when `web.authentication_key` or
+`web.refresh_key` is shorter than 32 bytes or both are the same key. It does
+not stop the start.
