@@ -6,6 +6,7 @@ import de.insulink.api.ai.AiOrigin;
 import de.insulink.api.nutrition.estimate.MealEstimate;
 import de.insulink.api.nutrition.estimate.MealEstimateItem;
 import de.insulink.api.nutrition.estimate.MealEstimateLimit;
+import de.insulink.api.nutrition.estimate.MealEstimateAttempts;
 import de.insulink.api.nutrition.estimate.MealEstimateProgress;
 import de.insulink.api.nutrition.estimate.MealEstimateRun;
 import de.insulink.api.nutrition.estimate.MealEstimateRuns;
@@ -70,6 +71,8 @@ final class MealEstimateControllerTest {
   @MockitoBean
   private MealEstimateRuns runs;
   @MockitoBean
+  private MealEstimateAttempts attempts;
+  @MockitoBean
   private ProductRepository productRepository;
   @MockitoBean
   private ProductCheckRepository productCheckRepository;
@@ -88,9 +91,11 @@ final class MealEstimateControllerTest {
     Mockito.when(decisionRepository.save(Mockito.any()))
       .thenAnswer(call -> CompletableFuture.completedFuture(call.getArgument(0)));
     estimatesToday(0L);
+    Mockito.when(attempts.tryAcquire(Mockito.eq(USER_ID), Mockito.anyLong()))
+      .thenReturn(true);
     Mockito.when(productRepository.findByUserIdOrderByOrderIndex(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(List.of()));
-    Mockito.when(productCheckRepository.findByBarcodeIn(Mockito.any()))
+    Mockito.when(productCheckRepository.findByCheckKeyIn(Mockito.any()))
       .thenReturn(CompletableFuture.completedFuture(List.of()));
     Mockito.when(productLearner.known(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(List.of()));
@@ -178,6 +183,25 @@ final class MealEstimateControllerTest {
     estimatesToday(30L);
     send(JPEG).andExpect(jsonPath("$.error.code").value(1603));
     Mockito.verifyNoInteractions(estimator);
+  }
+
+  /**
+   * A run that was called off or failed keeps no photo, but it has run the
+   * model all the same, so attempts have a ceiling of their own.
+   */
+  @Test
+  void usedUpAttemptsStopFurtherEstimatesBeforeTheEstimatorRuns() throws Exception {
+    Mockito.when(attempts.tryAcquire(Mockito.eq(USER_ID), Mockito.anyLong()))
+      .thenReturn(false);
+    send(JPEG).andExpect(jsonPath("$.error.code").value(1603));
+    Mockito.verifyNoInteractions(estimator);
+  }
+
+  @Test
+  void anInvalidImageCostsNoAttempt() throws Exception {
+    send(new byte[]{0x01, 0x02, 0x03, 0x04})
+      .andExpect(jsonPath("$.error.code").value(1600));
+    Mockito.verifyNoInteractions(attempts);
   }
 
   /** The app says when the subscription frees up again. */

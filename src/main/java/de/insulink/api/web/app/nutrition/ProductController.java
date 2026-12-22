@@ -29,6 +29,14 @@ import java.util.stream.IntStream;
  */
 @RestController
 public final class ProductController extends AppRestController {
+  /**
+   * Far above any real product: a barcode has at most 14 digits and a made-up
+   * key is a UUID, a unit is g or ml. Longer text is cut, not refused.
+   */
+  private static final int MAXIMUM_BARCODE_LENGTH = 128;
+  private static final int MAXIMUM_TEXT_LENGTH = 300;
+  private static final int MAXIMUM_UNIT_LENGTH = 16;
+
   private final ProductRepository productRepository;
 
   private ProductController(
@@ -63,9 +71,11 @@ public final class ProductController extends AppRestController {
   private Product product(UUID userId, ApiRequestBody entry, int index) {
     var serving = entry.raw().isNull("serving") ? null : entry.getDouble("serving");
     return Product.create(UUID.randomUUID(), userId,
-      entry.getString("barcode"), entry.getString("name"),
-      entry.getString("brand"), entry.getString("unit"), serving,
-      entry.getString("serving_label"), entry.getDouble("carbs"),
+      entry.getString("barcode", MAXIMUM_BARCODE_LENGTH),
+      entry.getString("name", MAXIMUM_TEXT_LENGTH),
+      entry.getString("brand", MAXIMUM_TEXT_LENGTH),
+      entry.getString("unit", MAXIMUM_UNIT_LENGTH), serving,
+      entry.getString("serving_label", MAXIMUM_TEXT_LENGTH), entry.getDouble("carbs"),
       entry.getDouble("fat"), entry.getDouble("protein"),
       entry.getDouble("kcal"), index);
   }

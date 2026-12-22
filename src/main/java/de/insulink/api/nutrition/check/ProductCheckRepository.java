@@ -11,5 +11,5 @@ import java.util.concurrent.CompletableFuture;
 @Repository
 public interface ProductCheckRepository extends DatabaseRepository<ProductCheck, String> {
   @Async
-  CompletableFuture<List<ProductCheck>> findByBarcodeIn(Collection<String> barcodes);
+  CompletableFuture<List<ProductCheck>> findByCheckKeyIn(Collection<String> checkKeys);
 }

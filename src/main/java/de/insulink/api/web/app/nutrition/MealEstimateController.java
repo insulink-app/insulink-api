@@ -8,6 +8,7 @@ import de.insulink.api.nutrition.check.ProductCheckRepository;
 import de.insulink.api.nutrition.estimate.MealEstimate;
 import de.insulink.api.nutrition.estimate.MealFoodDatabase;
 import de.insulink.api.nutrition.estimate.MealEstimateLimit;
+import de.insulink.api.nutrition.estimate.MealEstimateAttempts;
 import de.insulink.api.nutrition.estimate.MealImages;
 import de.insulink.api.nutrition.estimate.MealEstimateProgress;
 import de.insulink.api.nutrition.estimate.MealEstimateRun;
@@ -54,6 +55,7 @@ public final class MealEstimateController extends AppRestController {
   private final MealPhotoRepository mealPhotoRepository;
   private final MealEstimateProgress progress;
   private final MealEstimateRuns runs;
+  private final MealEstimateAttempts attempts;
   private final ProductRepository productRepository;
   private final ProductCheckRepository productCheckRepository;
   private final ProductLearner productLearner;
@@ -63,7 +65,8 @@ public final class MealEstimateController extends AppRestController {
     @Qualifier("authenticationKey") Key authenticationKey,
     UserRepository userRepository, MealPhotoEstimator estimator,
     MealPhotoRepository mealPhotoRepository, MealEstimateProgress progress,
-    MealEstimateRuns runs, ProductRepository productRepository,
+    MealEstimateRuns runs, MealEstimateAttempts attempts,
+    ProductRepository productRepository,
     ProductCheckRepository productCheckRepository,
     ProductLearner productLearner, AiDecisionRepository decisionRepository
   ) {
@@ -72,6 +75,7 @@ public final class MealEstimateController extends AppRestController {
     this.mealPhotoRepository = mealPhotoRepository;
     this.progress = progress;
     this.runs = runs;
+    this.attempts = attempts;
     this.productRepository = productRepository;
     this.productCheckRepository = productCheckRepository;
     this.productLearner = productLearner;
@@ -79,18 +83,19 @@ public final class MealEstimateController extends AppRestController {
   }
 
   /**
-   * Estimates per user and day. Each one runs the model on the server's
+   * Kept estimates per user and day. Each one runs the model on the server's
    * subscription and keeps a photo, so without a ceiling one account could use
-   * up both.
+   * up both. Runs that kept nothing are bounded by {@link MealEstimateAttempts}.
    */
   private static final int MAXIMUM_ESTIMATES_PER_DAY = 30;
 
   /**
    * Takes {@code images}, one to ten views of the meal ({@link MealImages}).
    * 1600 for a photo that is not a JPEG within the cap, or too many photos, 1601 when no estimate
-   * came, 1603 once the day's estimates are used up, 1604 when the app called
-   * the run off ({@code run_id}, see {@link MealEstimateCancelController}),
-   * 1605 when the subscription's usage limit refused it ({@code resets_at},
+   * came, 1603 once the day's estimates or attempts are used up, 1604 when the
+   * app called the run off ({@code run_id}, see
+   * {@link MealEstimateCancelController}) or a newer photo of the user
+   * replaced it, 1605 when the subscription's usage limit refused it ({@code resets_at},
    * epoch ms, when known).
    */
   @AppEndpoint
@@ -109,10 +114,19 @@ public final class MealEstimateController extends AppRestController {
     var userId = findUserId(request);
     var dayAgo = System.currentTimeMillis() - Duration.ofDays(1).toMillis();
     return mealPhotoRepository.countByUserIdAndTakenAtGreaterThan(userId, dayAgo)
-      .thenCompose(today -> today >= MAXIMUM_ESTIMATES_PER_DAY ?
+      .thenCompose(today -> usedUp(userId, today) ?
         ApiResponse.error(1603, "daily limit reached").future() :
         foods(userId).thenCompose(foods -> estimateMeal(userId, images,
           body.getString("language", 2), foods, runId(body))));
+  }
+
+  /**
+   * Whether the user's day is used up, by kept estimates or by attempts. Asking
+   * counts this attempt, before anything is queued.
+   */
+  private boolean usedUp(UUID userId, long keptToday) {
+    return keptToday >= MAXIMUM_ESTIMATES_PER_DAY
+      || !attempts.tryAcquire(userId, System.currentTimeMillis());
   }
 
   /**
@@ -121,8 +135,8 @@ public final class MealEstimateController extends AppRestController {
    */
   private CompletableFuture<MealFoodDatabase> foods(UUID userId) {
     return productRepository.findByUserIdOrderByOrderIndex(userId)
-      .thenCompose(products -> productCheckRepository.findByBarcodeIn(
-          products.stream().map(Product::barcode).toList())
+      .thenCompose(products -> productCheckRepository.findByCheckKeyIn(
+          products.stream().map(Product::checkKey).toList())
         .thenCombine(productLearner.known(userId), (checks, learned) ->
           MealFoodDatabase.create(products, checks, learned)));
   }

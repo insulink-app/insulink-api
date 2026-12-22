@@ -30,7 +30,10 @@ proxy's limit for a plain one.
 
 Errors: `1600` a photo is not a JPEG of at most 2 MB or there are more than ten or more than 11 MB together, `1601` no estimate came
 back (runner unreachable, token expired, usage limit, timeout after 120 s), `1603` the
-day's 30 estimates are used up, `1604` the app called the run off, `1605` the
+day's 30 kept estimates or 60 attempts are used up (a run that was called off or
+failed has run the model too, `MealEstimateAttempts`), `1604` the app called the
+run off or a newer photo of the same user replaced it (one estimate per user at
+a time, `MealEstimateRuns.open`), `1605` the
 subscription's usage limit refused the run, with `resets_at` (epoch ms) when it
 frees up again. The CLI reports that in its stream as a `rate_limit_event`
 whose `rate_limit_info.status` is `rejected` and `resetsAt` is epoch seconds;
@@ -241,11 +244,15 @@ values instead of searching the web; it names the entry in the item's
 `database_barcode`. Every used product that no web check has looked at yet is
 queued on `ProductChecker` once the estimate has answered, so the lookup never
 delays a meal. The check (`ProductCheckPrompt`, text only, web search as the one
-tool) stores its answer per barcode in `nutrition_product_checks`, shared by all
-users because product facts are no personal data. From then on a found check's
+tool) stores its answer in `nutrition_product_checks` per owner and barcode
+(`Product.checkKey`). The search runs on the name and brand the owner typed, so
+its answer belongs to that account alone and is never applied to another
+account's products or prompt. Only a product with a retail barcode (8 to 14
+digits) is looked up, and an answer whose values no real product can have
+(`NutritionFacts.plausible`) counts as not found. From then on a found check's
 values replace the saved ones in the prompt; a check that found nothing is kept
 too, so the product is not searched again. A found check also writes its values
-into every saved product with that barcode (`Product.checked`, same row id); the
+into the owner's saved products with that barcode (`Product.checked`, same row id); the
 app adopts them with its next pull of the product list and pushes them back
 with its next sync. It is applied once, so a value the user corrects afterwards
 stays.

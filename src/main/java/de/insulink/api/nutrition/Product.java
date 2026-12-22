@@ -55,6 +55,22 @@ public final class Product {
   private int orderIndex;
 
   /**
+   * Whether the barcode is a retail code (EAN-8 up to GTIN-14). Only those are
+   * looked up on the web: a product saved by hand carries a made-up key.
+   */
+  public boolean hasRetailBarcode() {
+    return barcode.matches("\\d{8,14}");
+  }
+
+  /**
+   * The key of this product's web check: the owner and the barcode, so the
+   * check one account triggered never reaches another account's products.
+   */
+  public String checkKey() {
+    return userId + ":" + barcode;
+  }
+
+  /**
    * This product with nutrition per 100 g or ml a web check confirmed, same id,
    * so saving it updates the row and the app adopts it on its next pull.
    */

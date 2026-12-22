@@ -17,8 +17,9 @@ import java.util.stream.Stream;
 /**
  * The user's own food database (the products the app scanned or saved) as a
  * text block for the estimate. A product the model finds here needs no web
- * search, which is the slowest step of an estimate. Where a web check of the
- * product found it ({@link ProductCheck}), its values replace the saved ones;
+ * search, which is the slowest step of an estimate. Where the user's own web
+ * check of the product found it ({@link ProductCheck}), its values replace the
+ * saved ones;
  * a product without a check is checked after the estimate
  * ({@link #unchecked(Collection)}). Products earlier estimates found on the web
  * ({@link LearnedProduct}) follow below, marked by {@link #LEARNED_PREFIX}.
@@ -41,7 +42,7 @@ public final class MealFoodDatabase {
     List<LearnedProduct> learned
   ) {
     return create(products, checks.stream()
-      .collect(Collectors.toMap(ProductCheck::barcode, Function.identity())), learned);
+      .collect(Collectors.toMap(ProductCheck::checkKey, Function.identity())), learned);
   }
 
   public static MealFoodDatabase empty() {
@@ -63,14 +64,14 @@ public final class MealFoodDatabase {
   public List<Product> unchecked(Collection<String> barcodes) {
     return products.stream()
       .filter(product -> barcodes.contains(product.barcode()))
-      .filter(product -> !checks.containsKey(product.barcode()))
+      .filter(product -> !checks.containsKey(product.checkKey()))
       .toList();
   }
 
   private String line(Product product) {
     var serving = product.serving() == null ? "-"
       : format(product.serving()) + " " + product.unit();
-    var check = checks.get(product.barcode());
+    var check = checks.get(product.checkKey());
     var nutrition = check != null && check.found()
       ? List.of(check.carbs(), check.fat(), check.protein(), check.kcal())
       : List.of(product.carbs(), product.fat(), product.protein(), product.kcal());
