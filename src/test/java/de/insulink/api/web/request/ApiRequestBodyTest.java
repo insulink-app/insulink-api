@@ -1,5 +1,6 @@
 package de.insulink.api.web.request;
 
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -193,5 +194,23 @@ final class ApiRequestBodyTest {
       org.owasp.html.Sanitizers.BLOCKS));
     Assertions.assertEquals("<b>Pasta</b> & Salat", body.getSanitizedString("note",
       org.owasp.html.Sanitizers.FORMATTING));
+  }
+
+  @Test
+  void anObjectListUpToItsMaximumIsReadWhole() {
+    var entries = bodyOf("{\"entries\": [{}, {}, {}]}").getObjectList("entries", 3);
+    Assertions.assertEquals(3, entries.size());
+  }
+
+  /**
+   * Cutting the list would make a replace-all sync drop what lies past the
+   * cut, so a list over the maximum refuses the request as a whole.
+   */
+  @Test
+  void anObjectListOverItsMaximumRefusesTheWholeRequest() {
+    var body = bodyOf("{\"entries\": [{}, {}, {}, {}]}");
+    var refusal = Assertions.assertThrows(ResponseStatusException.class,
+      () -> body.getObjectList("entries", 3));
+    Assertions.assertEquals(413, refusal.getStatusCode().value());
   }
 }

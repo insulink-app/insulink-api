@@ -32,6 +32,9 @@ import java.util.stream.Collectors;
  */
 @RestController
 public final class LocationReportController extends AppRestController {
+  /** Fixes in one report. The app sends 60 at a time. */
+  private static final int MAXIMUM_ENTRIES = 5_000;
+
   private final LocationRepository locationRepository;
 
   private LocationReportController(
@@ -62,7 +65,7 @@ public final class LocationReportController extends AppRestController {
   ) {
     var body = ApiRequestBody.of(payload, response);
     var userId = findUserId(request);
-    var entries = body.getObjectList("entries");
+    var entries = body.getObjectList("entries", MAXIMUM_ENTRIES);
     return locationRepository.findByUserId(userId)
       .thenCompose(existing -> saveEntries(userId, entries, existing));
   }

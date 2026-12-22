@@ -34,6 +34,9 @@ import java.util.concurrent.CompletableFuture;
  */
 @RestController
 public final class PulseController extends AppRestController {
+  /** Samples in one push. The app holds 90 days at one a minute, 129600 at most. */
+  private static final int MAXIMUM_SAMPLES = 250_000;
+
   private final PulseSampleRepository sampleRepository;
 
   private PulseController(
@@ -75,7 +78,7 @@ public final class PulseController extends AppRestController {
     HttpServletResponse response
   ) {
     var userId = findUserId(request);
-    var fresh = ApiRequestBody.of(payload, response).getObjectList("samples")
+    var fresh = ApiRequestBody.of(payload, response).getObjectList("samples", MAXIMUM_SAMPLES)
       .stream().map(sample -> sample(userId, sample)).toList();
     return storedWithin(userId, fresh).thenCompose(existing ->
       PulseSampleSync.create(sampleRepository).merge(existing, fresh));
