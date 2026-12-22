@@ -27,7 +27,9 @@ public final class Event {
   // A stable slug the app maps to a label/icon, e.g. "glucose_low", "signal_loss"
   @Column(name = "type", nullable = false, updatable = false)
   private String type;
-  // Event-specific payload, e.g. the triggering glucose value in mg/dL as text.
+  // Event-specific payload as text: a number ("62" mg/dL, or hundredths of a
+  // unit), a detail slug ("occlusion"), or both as "value;detail". Every type
+  // and what it carries: the app's docs/EVENTS.md.
   // Empty (never null) for events without a payload, so the column stays NOT NULL.
   @Column(name = "data", nullable = false, updatable = false)
   private String data;
