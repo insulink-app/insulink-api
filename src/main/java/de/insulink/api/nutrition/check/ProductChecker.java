@@ -2,6 +2,7 @@ package de.insulink.api.nutrition.check;
 
 import de.insulink.api.claude.ClaudeReply;
 import de.insulink.api.claude.ClaudeRunnerClient;
+import de.insulink.api.nutrition.NutritionFacts;
 import de.insulink.api.nutrition.Product;
 import de.insulink.api.nutrition.ProductRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,8 @@ import java.util.concurrent.TimeUnit;
  * the estimate has answered, so the lookup never delays a meal. One check at a
  * time on its own thread; a product already queued or running is not queued
  * twice, and a full queue drops the rest until the next estimate asks again.
- * A found product's values go into the users' saved products as well.
+ * Only a product with a retail barcode is looked up. A found product's values
+ * go into its owner's saved products as well, never into another account's.
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class ProductChecker {
@@ -43,13 +45,13 @@ public final class ProductChecker {
   }
 
   private void checkLater(Product product) {
-    if (!pending.add(product.barcode())) {
+    if (!product.hasRetailBarcode() || !pending.add(product.checkKey())) {
       return;
     }
     try {
       queue.execute(() -> check(product));
     } catch (RejectedExecutionException _) {
-      pending.remove(product.barcode());
+      pending.remove(product.checkKey());
     }
   }
 
@@ -58,32 +60,42 @@ public final class ProductChecker {
       var stdout = runner.complete(ProductCheckPrompt.create(product).request());
       ClaudeReply.create(stdout).structuredOutput()
         .map(output -> result(product, output))
-        .ifPresent(this::keep);
+        .ifPresent(check -> keep(product, check));
     } catch (IOException | RuntimeException failure) {
       LOGGER.warn("Product check failed for {}", product.barcode(), failure);
     } finally {
-      pending.remove(product.barcode());
+      pending.remove(product.checkKey());
     }
   }
 
   /**
    * Stores the check and, when it found the product, writes its values into
-   * every saved product with that barcode, which the apps then pull.
+   * the saved products of {@code product}'s owner with that barcode, which
+   * their app then pulls.
    */
-  private void keep(ProductCheck check) {
+  private void keep(Product product, ProductCheck check) {
     repository.save(check).join();
     if (check.found()) {
-      products.findByBarcode(check.barcode()).join().stream()
-        .map(product -> product.checked(check.carbs(), check.fat(),
+      products.findByUserIdAndBarcode(product.userId(), product.barcode()).join()
+        .stream().map(owned -> owned.checked(check.carbs(), check.fat(),
           check.protein(), check.kcal()))
-        .forEach(product -> products.save(product).join());
+        .forEach(owned -> products.save(owned).join());
     }
   }
 
+  /**
+   * The search's answer for {@code product}. Values no real product can have
+   * count as not found: the saved values stay, and the product is not
+   * searched again.
+   */
   private ProductCheck result(Product product, JSONObject output) {
-    return ProductCheck.create(product.barcode(), output.getBoolean("found"),
-      output.getDouble("carbs"), output.getDouble("fat"),
-      output.getDouble("protein"), output.getDouble("kcal"),
-      System.currentTimeMillis());
+    var carbs = output.getDouble("carbs");
+    var fat = output.getDouble("fat");
+    var protein = output.getDouble("protein");
+    var kcal = output.getDouble("kcal");
+    var found = output.getBoolean("found")
+      && NutritionFacts.create(carbs, fat, protein, kcal).plausible();
+    return ProductCheck.create(product.checkKey(), found, carbs, fat, protein,
+      kcal, System.currentTimeMillis());
   }
 }

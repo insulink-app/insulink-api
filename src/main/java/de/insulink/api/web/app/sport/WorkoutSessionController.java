@@ -30,6 +30,9 @@ import java.util.concurrent.CompletableFuture;
  */
 @RestController
 public final class WorkoutSessionController extends AppRestController {
+  /** Workouts in one push. The app keeps the latest 500. */
+  private static final int MAXIMUM_WORKOUTS = 5_000;
+
   private final WorkoutSessionRepository sessionRepository;
 
   private WorkoutSessionController(
@@ -58,7 +61,7 @@ public final class WorkoutSessionController extends AppRestController {
   ) {
     var userId = findUserId(request);
     var fresh = deduplicated(ApiRequestBody.of(payload, response)
-      .getObjectList("workouts").stream()
+      .getObjectList("workouts", MAXIMUM_WORKOUTS).stream()
       .map(entry -> session(userId, entry)).toList());
     return SportCollection.create(sessionRepository).replaceSpan(userId,
       () -> sessionRepository.findByUserIdOrderByStartedAt(userId), fresh,

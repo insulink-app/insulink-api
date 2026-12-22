@@ -1,5 +1,9 @@
 package de.insulink.api.web.app.user;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.context.annotation.Import;
+import de.insulink.api.web.app.authentication.SignInThrottle;
 import de.insulink.api.hashing.Hashing;
 import de.insulink.api.user.User;
 import de.insulink.api.user.UserRepository;
@@ -40,6 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * sanitized and may not end up empty.
  */
 @AppControllerTest({UserPasswordController.class, UserNameController.class})
+@Import({PasswordConfirmation.class, SignInThrottle.class})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 final class UserAccountControllerTest {
   private static final UUID USER_ID = UUID.randomUUID();
   private static final UUID SESSION_ID = UUID.randomUUID();
@@ -72,6 +78,8 @@ final class UserAccountControllerTest {
     Mockito.when(userRepository.save(Mockito.any()))
       .thenAnswer(invocation -> CompletableFuture
         .completedFuture(invocation.getArgument(0)));
+    Mockito.when(userRepository.findByName(Mockito.any()))
+      .thenReturn(CompletableFuture.completedFuture(Optional.empty()));
     Mockito.when(hashing.matches(CURRENT_PASSWORD, STORED_HASH)).thenReturn(true);
     Mockito.when(hashing.hash("a brand new password")).thenReturn(NEW_HASH);
     stubSessions();
@@ -239,5 +247,57 @@ final class UserAccountControllerTest {
   void aNameThatIsOnlyMarkupIsRefused() throws Exception {
     changeName("<b>x</b>").andExpect(jsonPath("$.success").value(true));
     Assertions.assertFalse(savedUser().name().contains("<"), savedUser().name());
+  }
+
+  @Test
+  void repeatedWrongCurrentPasswordsLockThePasswordChangeForAWhile()
+    throws Exception {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      changePassword("wrong", "a brand new password")
+        .andExpect(jsonPath("$.error.code").value(1000));
+    }
+    changePassword(CURRENT_PASSWORD, "a brand new password")
+      .andExpect(jsonPath("$.error.code").value(1003));
+    Mockito.verify(userRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  @Test
+  void aNameAtTheMaximumLengthIsAccepted() throws Exception {
+    changeName("n".repeat(User.MAXIMUM_NAME_LENGTH))
+      .andExpect(jsonPath("$.success").value(true));
+  }
+
+  @Test
+  void aNameAboveTheMaximumLengthIsRefused() throws Exception {
+    changeName("n".repeat(User.MAXIMUM_NAME_LENGTH + 1))
+      .andExpect(jsonPath("$.error.code").value(1000));
+    Mockito.verify(userRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  @Test
+  void aNameAnotherAccountHasIsRefusedWithItsOwnCode() throws Exception {
+    var other = User.create(UUID.randomUUID(), "Taken", "hash", "de", true, 0L);
+    Mockito.when(userRepository.findByName("Taken"))
+      .thenReturn(CompletableFuture.completedFuture(Optional.of(other)));
+    changeName("Taken")
+      .andExpect(status().isBadRequest())
+      .andExpect(jsonPath("$.error.code").value(1007));
+    Mockito.verify(userRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  /** Two renames at once: the unique column refuses the one that saves last. */
+  @Test
+  void aNameTakenWhileSavingIsAnsweredLikeATakenName() throws Exception {
+    Mockito.when(userRepository.save(Mockito.any()))
+      .thenReturn(CompletableFuture.failedFuture(
+        new DataIntegrityViolationException("duplicate key")));
+    changeName("Racing").andExpect(jsonPath("$.error.code").value(1007));
+  }
+
+  @Test
+  void keepingTheOwnNameIsNotADuplicate() throws Exception {
+    Mockito.when(userRepository.findByName("Lukas"))
+      .thenReturn(CompletableFuture.completedFuture(Optional.of(user)));
+    changeName("Lukas").andExpect(jsonPath("$.success").value(true));
   }
 }

@@ -186,4 +186,21 @@ final class ProductAndDrinkControllerTest {
     Assertions.assertEquals("water", saved.getValue().kind());
     Assertions.assertEquals(1_700_000_000_000L, saved.getValue().drinkedAt());
   }
+
+  /** The text of a product reaches a model prompt, so its length has a ceiling. */
+  @Test
+  void overlongProductTextIsCutAtTheEdge() throws Exception {
+    var endless = "x".repeat(5_000);
+    syncProducts(new org.json.JSONObject().put("products", List.of(
+      new org.json.JSONObject().put("barcode", endless).put("name", endless)
+        .put("brand", endless).put("unit", endless).put("serving", 30.0)
+        .put("serving_label", endless).put("carbs", 45.0).put("fat", 1.2)
+        .put("protein", 7.0).put("kcal", 240.0))).toString());
+    var saved = savedProduct();
+    Assertions.assertEquals(128, saved.barcode().length());
+    Assertions.assertEquals(300, saved.name().length());
+    Assertions.assertEquals(300, saved.brand().length());
+    Assertions.assertEquals(16, saved.unit().length());
+    Assertions.assertEquals(300, saved.servingLabel().length());
+  }
 }

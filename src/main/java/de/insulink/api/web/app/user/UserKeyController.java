@@ -1,7 +1,5 @@
 package de.insulink.api.web.app.user;
 
-import de.insulink.api.hashing.Hashing;
-import de.insulink.api.user.User;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.user.key.UserKey;
 import de.insulink.api.user.key.UserKeyRepository;
@@ -29,16 +27,16 @@ import java.util.concurrent.CompletableFuture;
 @RestController
 public final class UserKeyController extends AppRestController {
   private final UserKeyRepository keyRepository;
-  private final Hashing hashing;
+  private final PasswordConfirmation confirmation;
 
   private UserKeyController(
     @Qualifier("authenticationKey") Key authenticationKey,
     UserRepository userRepository, UserKeyRepository keyRepository,
-    Hashing hashing
+    PasswordConfirmation confirmation
   ) {
     super(authenticationKey, userRepository);
     this.keyRepository = keyRepository;
-    this.hashing = hashing;
+    this.confirmation = confirmation;
   }
 
   /** The wrapped key, or 1000 when the account has none yet. */
@@ -51,7 +49,10 @@ public final class UserKeyController extends AppRestController {
         .orElseGet(() -> ApiResponse.error(1000)));
   }
 
-  /** 1000 for a wrong password, 1001 for a key that is not a sane JSON object. */
+  /**
+   * 1000 for a wrong password, 1001 for a key that is not a sane JSON object,
+   * 1003 after too many wrong passwords.
+   */
   @AppEndpoint
   @RequestMapping(path = "/user/key/change/", method = RequestMethod.POST)
   public CompletableFuture<ApiResponse> changeKey(
@@ -64,16 +65,13 @@ public final class UserKeyController extends AppRestController {
       return ApiResponse.error(1001).future();
     }
     var password = body.getString("password");
-    return findUser(request)
-      .thenCompose(user -> storeKey(user, password, key.get()));
+    var address = findClientAddress(request);
+    return findUser(request).thenCompose(user ->
+      confirmation.refusal(user, password, address).map(ApiResponse::future)
+        .orElseGet(() -> storeKey(key.get())));
   }
 
-  private CompletableFuture<ApiResponse> storeKey(
-    User user, String password, UserKey key
-  ) {
-    if (user == null || !hashing.matches(password, user.password())) {
-      return ApiResponse.error(1000).future();
-    }
+  private CompletableFuture<ApiResponse> storeKey(UserKey key) {
     return keyRepository.save(key).thenApply(_ -> ApiResponse.success());
   }
 }

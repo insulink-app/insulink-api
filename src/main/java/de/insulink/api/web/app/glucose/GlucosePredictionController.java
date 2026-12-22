@@ -1,6 +1,5 @@
 package de.insulink.api.web.app.glucose;
 
-import de.insulink.api.glucose.GlucoseEntry;
 import de.insulink.api.prediction.PredictionClient;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.request.ApiRequestBody;
@@ -18,12 +17,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Key;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 @RestController
 public final class GlucosePredictionController extends AppRestController {
+  /** The app's widest analysis range, and the most history one request replays. */
+  private static final Duration BACKTEST_WINDOW = Duration.ofDays(90);
+
   private final PredictionClient predictionClient;
 
   private GlucosePredictionController(
@@ -34,6 +35,12 @@ public final class GlucosePredictionController extends AppRestController {
     this.predictionClient = predictionClient;
   }
 
+  /**
+   * The predictor pulls the user's glucose history from the DB itself; only
+   * the freshest readings the debounced background sync may not have written
+   * yet are forwarded ({@link FreshReadings}). Several of them let a client
+   * catch up after a sync outage.
+   */
   @AppEndpoint
   @RequestMapping(path = "/glucose/predict/", method = RequestMethod.POST)
   public CompletableFuture<ApiResponse> predictGlucose(
@@ -45,10 +52,8 @@ public final class GlucosePredictionController extends AppRestController {
     if (horizon == 0) {
       return ApiResponse.error(1500, "horizon must be 30 or 60").future();
     }
-    // The predictor pulls the user's glucose history from the DB itself; we only
-    // forward the freshest reading(s) the debounced background sync may not have
-    // written yet. Multiple readings let a client catch up after a sync outage.
-    return predictionClient.predict(findUserId(request), parseLatest(body), horizon)
+    var readings = FreshReadings.create(body, System.currentTimeMillis()).entries();
+    return predictionClient.predict(findUserId(request), readings, horizon)
       .thenApply(this::predictionResponse)
       .exceptionally(_ -> ApiResponse.error(1501, "prediction unavailable"));
   }
@@ -70,7 +75,7 @@ public final class GlucosePredictionController extends AppRestController {
       return ApiResponse.error(1500, "horizon must be 30 or 60").future();
     }
     return predictionClient.backtest(findUserId(request), horizon,
-      parseSince(body), parseBound(body, "until"))
+      parseSince(body), parseUntil(body))
       .thenApply(this::backtestResponse)
       .exceptionally(_ -> ApiResponse.error(1501, "prediction unavailable"));
   }
@@ -85,7 +90,21 @@ public final class GlucosePredictionController extends AppRestController {
     if (since == null) {
       return null;
     }
-    return Math.max(since, System.currentTimeMillis() - Duration.ofDays(90).toMillis());
+    return Math.max(since, System.currentTimeMillis() - BACKTEST_WINDOW.toMillis());
+  }
+
+  /**
+   * The window end as epoch ms, kept between 90 days back and a few minutes
+   * ahead of now. Null when omitted.
+   */
+  private Long parseUntil(ApiRequestBody body) {
+    var until = parseBound(body, "until");
+    if (until == null) {
+      return null;
+    }
+    var now = System.currentTimeMillis();
+    return Math.clamp(until, now - BACKTEST_WINDOW.toMillis(),
+      now + FreshReadings.CLOCK_AHEAD.toMillis());
   }
 
   /** One window bound as epoch ms, null when the app did not send it. */
@@ -108,21 +127,6 @@ public final class GlucosePredictionController extends AppRestController {
     }
     var horizon = body.getInt("horizon");
     return horizon == 30 || horizon == 60 ? horizon : 0;
-  }
-
-  /**
-   * The client's freshest readings from the body's {@code readings} array — each
-   * a {@code {"value", "time"}} pair. Absent is valid: an empty list lets the
-   * predictor anchor to the DB tip.
-   */
-  private List<GlucoseEntry> parseLatest(ApiRequestBody body) {
-    if (!body.has("readings")) {
-      return List.of();
-    }
-    return body.getObjectList("readings").stream()
-      .map(reading -> GlucoseEntry.create(
-        null, null, reading.getFloat("value"), reading.getLong("time")))
-      .toList();
   }
 
   private ApiResponse predictionResponse(JSONObject result) {

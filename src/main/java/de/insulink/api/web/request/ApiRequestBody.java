@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import org.json.JSONObject;
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.HtmlUtils;
 
 import java.util.List;
@@ -18,6 +20,8 @@ public final class ApiRequestBody {
   ) {
     return create(new JSONObject(payload), response);
   }
+
+  private static final HttpStatusCode PAYLOAD_TOO_LARGE = HttpStatusCode.valueOf(413);
 
   /** Layers of escaping peeled before whatever is left loses its brackets. */
   private static final int MAXIMUM_SANITIZER_PASSES = 5;
@@ -222,6 +226,23 @@ public final class ApiRequestBody {
       result.add(ApiRequestBody.create(array.getJSONObject(i), response));
     }
     return result;
+  }
+
+  /**
+   * An object list of at most {@code maximumSize} entries. A longer one
+   * refuses the whole request with 413 and stores nothing: cutting it short
+   * would make a replace-all sync drop the entries past the cut, while a
+   * refused push leaves the account as it was and the app tries again.
+   * @param key The key to find the content
+   * @param maximumSize The most entries one request may bring
+   * @return The value behind the key
+   */
+  public List<ApiRequestBody> getObjectList(String key, int maximumSize) {
+    if (body.has(key) && body.getJSONArray(key).length() > maximumSize) {
+      throw new ResponseStatusException(PAYLOAD_TOO_LARGE,
+        key + " holds more than " + maximumSize + " entries");
+    }
+    return getObjectList(key);
   }
 
   /**

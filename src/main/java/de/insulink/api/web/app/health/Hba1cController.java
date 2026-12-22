@@ -30,6 +30,9 @@ import java.util.stream.Collectors;
  */
 @RestController
 public final class Hba1cController extends AppRestController {
+  /** Lab values in one request. A user enters a few a year. */
+  private static final int MAXIMUM_READINGS = 5_000;
+
   private final Hba1cReadingRepository readingRepository;
 
   private Hba1cController(
@@ -56,7 +59,7 @@ public final class Hba1cController extends AppRestController {
     HttpServletResponse response
   ) {
     var userId = findUserId(request);
-    var fresh = ApiRequestBody.of(payload, response).getObjectList("readings")
+    var fresh = ApiRequestBody.of(payload, response).getObjectList("readings", MAXIMUM_READINGS)
       .stream().map(reading -> reading(userId, reading)).toList();
     return readingRepository.findByUserId(userId).thenCompose(existing ->
       Hba1cSync.create(readingRepository).merge(existing, fresh));
@@ -73,7 +76,7 @@ public final class Hba1cController extends AppRestController {
     HttpServletResponse response
   ) {
     var userId = findUserId(request);
-    var targets = ApiRequestBody.of(payload, response).getObjectList("readings")
+    var targets = ApiRequestBody.of(payload, response).getObjectList("readings", MAXIMUM_READINGS)
       .stream().map(reading -> reading.getLong("time")).collect(Collectors.toSet());
     return readingRepository.findByUserId(userId).thenCompose(existing ->
       Hba1cSync.create(readingRepository).remove(existing, targets));

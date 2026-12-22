@@ -1,5 +1,8 @@
 package de.insulink.api.web.app.user;
 
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.context.annotation.Import;
+import de.insulink.api.web.app.authentication.SignInThrottle;
 import de.insulink.api.hashing.Hashing;
 import de.insulink.api.user.AccountEraser;
 import de.insulink.api.user.User;
@@ -28,6 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * session cannot wipe someone's history.
  */
 @AppControllerTest(UserDeletionController.class)
+@Import({PasswordConfirmation.class, SignInThrottle.class})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 final class UserDeletionControllerTest {
   private static final UUID USER_ID = UUID.randomUUID();
   private static final String PASSWORD = "correct horse battery staple";
@@ -68,6 +73,15 @@ final class UserDeletionControllerTest {
   @Test
   void aWrongPasswordErasesNothing() throws Exception {
     delete("wrong").andExpect(jsonPath("$.error.code").value(1000));
+    Mockito.verifyNoInteractions(eraser);
+  }
+
+  @Test
+  void repeatedWrongPasswordsLockTheDeletionForAWhile() throws Exception {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      delete("wrong").andExpect(jsonPath("$.error.code").value(1000));
+    }
+    delete(PASSWORD).andExpect(jsonPath("$.error.code").value(1003));
     Mockito.verifyNoInteractions(eraser);
   }
 }

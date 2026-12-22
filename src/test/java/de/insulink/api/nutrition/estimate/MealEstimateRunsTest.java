@@ -86,4 +86,28 @@ final class MealEstimateRunsTest {
       throw new UncheckedIOException(exception);
     }
   }
+
+  /** One estimate per user: a retake replaces the photo before it. */
+  @Test
+  void openingARunCallsOffTheOneTheUserStillHad() {
+    var first = runs.open(userId, "first");
+    var retake = runs.open(userId, "retake");
+    Assertions.assertTrue(first.cancelled());
+    Assertions.assertFalse(retake.cancelled());
+  }
+
+  @Test
+  void aFinishedRunIsNotTouchedByTheNextOne() {
+    var first = runs.open(userId, "first");
+    runs.close(userId, first);
+    runs.open(userId, "second");
+    Assertions.assertFalse(first.cancelled());
+  }
+
+  @Test
+  void anotherUsersRunIsLeftAlone() {
+    var other = runs.open(UUID.randomUUID(), "other");
+    runs.open(userId, "mine");
+    Assertions.assertFalse(other.cancelled());
+  }
 }

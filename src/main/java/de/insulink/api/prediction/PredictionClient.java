@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -21,7 +22,15 @@ import java.util.concurrent.CompletableFuture;
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class PredictionClient {
-  private static final HttpClient HTTP = HttpClient.newHttpClient();
+  /**
+   * The sidecar sits on the same host, so a connect that takes longer means it
+   * is down. A reply may take a while when it replays weeks of history, but no
+   * client waits longer than a minute for it.
+   */
+  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
+  private static final HttpClient HTTP = HttpClient.newBuilder()
+    .connectTimeout(CONNECT_TIMEOUT).build();
 
   private final PredictionConfiguration configuration;
 
@@ -52,6 +61,7 @@ public final class PredictionClient {
     var request = HttpRequest.newBuilder()
       .uri(URI.create(configuration.serviceUrl() + path))
       .header("Content-Type", "application/json")
+      .timeout(REQUEST_TIMEOUT)
       .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
       .build();
     return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())

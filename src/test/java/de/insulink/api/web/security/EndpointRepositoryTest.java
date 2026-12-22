@@ -6,6 +6,9 @@ import de.insulink.api.statistic.installation.AppInstallationRepository;
 import de.insulink.api.statistic.opening.AppOpeningRepository;
 import de.insulink.api.user.UserRepository;
 import de.insulink.api.web.AppControllerTest;
+import com.maxmind.geoip2.DatabaseReader;
+import de.insulink.api.user.session.UserSessionRepository;
+import de.insulink.api.web.app.authentication.SessionController;
 import de.insulink.api.web.app.glucose.GlucoseHistoryController;
 import de.insulink.api.web.app.statistic.StatisticController;
 import de.insulink.api.web.security.app.AppEndpoint;
@@ -23,7 +26,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * controller unguarded. An endpoint without {@code @AppEndpoint} — signup,
  * login, the statistic counters — must stay open.
  */
-@AppControllerTest({GlucoseHistoryController.class, StatisticController.class})
+@AppControllerTest({GlucoseHistoryController.class, StatisticController.class,
+  SessionController.class})
 @Import(EndpointRepository.class)
 final class EndpointRepositoryTest {
   @Autowired
@@ -38,6 +42,10 @@ final class EndpointRepositoryTest {
   private AppOpeningRepository openingRepository;
   @MockitoBean
   private StatisticConfiguration statisticConfiguration;
+  @MockitoBean
+  private UserSessionRepository sessionRepository;
+  @MockitoBean
+  private DatabaseReader geoDatabaseReader;
 
   private boolean guarded(String method, String uri) {
     var request = new MockHttpServletRequest(method, uri);
@@ -68,5 +76,16 @@ final class EndpointRepositoryTest {
   @Test
   void aWrongMethodOnAGuardedPathFailsClosed() {
     Assertions.assertTrue(guarded("DELETE", "/v1/glucose/history/"));
+  }
+
+  /**
+   * Logout reads the session out of the token, so the token has to be checked
+   * first: an expired one then answers 417 and the client refreshes and
+   * retries, instead of the logout failing with the session still open.
+   */
+  @Test
+  void logoutIsGuardedWhileRefreshStaysOpen() {
+    Assertions.assertTrue(guarded("GET", "/v1/logout/"));
+    Assertions.assertFalse(guarded("POST", "/v1/refresh/"));
   }
 }

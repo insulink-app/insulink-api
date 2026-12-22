@@ -1,5 +1,8 @@
 package de.insulink.api.web.app.user;
 
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.context.annotation.Import;
+import de.insulink.api.web.app.authentication.SignInThrottle;
 import de.insulink.api.hashing.Hashing;
 import de.insulink.api.user.User;
 import de.insulink.api.user.UserRepository;
@@ -34,6 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * session cannot put a key of its own in place of the user's.
  */
 @AppControllerTest(UserKeyController.class)
+@Import({PasswordConfirmation.class, SignInThrottle.class})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 final class UserKeyControllerTest {
   private static final UUID USER_ID = UUID.randomUUID();
   private static final String PASSWORD = "correct horse battery staple";
@@ -109,5 +114,25 @@ final class UserKeyControllerTest {
     change(PASSWORD, "{\"x\":\"" + "a".repeat(UserKey.MAXIMUM_CONTENT_LENGTH) + "\"}")
       .andExpect(jsonPath("$.error.code").value(1001));
     Mockito.verify(keyRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  /** A session alone must not be enough to try passwords without end. */
+  @Test
+  void repeatedWrongPasswordsAreRefusedEvenWithTheRightOneAfterwards()
+    throws Exception {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      change("wrong", WRAPPED).andExpect(jsonPath("$.error.code").value(1000));
+    }
+    change(PASSWORD, WRAPPED).andExpect(jsonPath("$.error.code").value(1003));
+    Mockito.verify(keyRepository, Mockito.never()).save(Mockito.any());
+  }
+
+  @Test
+  void theRightPasswordClearsEarlierWrongOnes() throws Exception {
+    for (var round = 0; round < 3; round++) {
+      change("wrong", WRAPPED).andExpect(jsonPath("$.error.code").value(1000));
+      change("wrong", WRAPPED).andExpect(jsonPath("$.error.code").value(1000));
+      change(PASSWORD, WRAPPED).andExpect(jsonPath("$.success").value(true));
+    }
   }
 }

@@ -21,6 +21,11 @@ public class MealEstimateModule {
   }
 
   @Bean
+  public MealEstimateAttempts mealEstimateAttempts() {
+    return new MealEstimateAttempts();
+  }
+
+  @Bean
   public MealEstimateRuns mealEstimateRuns() {
     return new MealEstimateRuns();
   }

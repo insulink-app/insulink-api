@@ -1,5 +1,6 @@
 package de.insulink.api.nutrition.learned;
 
+import de.insulink.api.nutrition.NutritionFacts;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -29,10 +30,6 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(staticName = "create")
 public class LearnedProduct {
-  /** How far the energy may be off the one its nutrients add up to. */
-  private static final double ENERGY_TOLERANCE = 0.3;
-  /** Nearly energy-free products miss any share, so this many kcal are fine. */
-  private static final double ENERGY_SLACK = 15;
   private static final int MAXIMUM_NAME_LENGTH = 100;
 
   @Id
@@ -75,16 +72,10 @@ public class LearnedProduct {
     return line.substring(0, Math.min(MAXIMUM_NAME_LENGTH, line.length()));
   }
 
-  /**
-   * Whether the values can be a real product's. They end up in every later
-   * estimate and so in a dose, so a misread label (per piece instead of per
-   * 100 g, kJ instead of kcal) is better looked up again than kept.
-   */
+  /** Whether this is a named product with values a real one can have. */
   public boolean plausible() {
-    var energy = 4 * carbs + 4 * protein + 9 * fat;
-    return Double.isFinite(energy) && !name.isBlank() && !brand.isBlank()
-      && carbs + fat + protein <= 100
-      && Math.abs(energy - kcal) <= Math.max(ENERGY_SLACK, ENERGY_TOLERANCE * energy);
+    return !name.isBlank() && !brand.isBlank()
+      && NutritionFacts.create(carbs, fat, protein, kcal).plausible();
   }
 
   public boolean sameProduct(LearnedProduct other) {

@@ -140,4 +140,21 @@ final class GlucoseReportControllerTest {
       .andExpect(status().isOk());
     Mockito.verify(glucoseRepository, Mockito.never()).save(Mockito.any());
   }
+
+  /**
+   * Refused before anything asynchronous starts, so this one request goes
+   * through MockMvc directly: there is no second dispatch to wait for.
+   */
+  @Test
+  void aReportFarBeyondWhatTheAppSendsIsRefusedAndStoresNothing() throws Exception {
+    var entries = java.util.stream.IntStream.range(0, 5_001)
+      .mapToObj(index -> "{\"value\": 100, \"time\": " + (index * 60_000L) + "}")
+      .collect(java.util.stream.Collectors.joining(","));
+    mockMvc.perform(post("/glucose/report/")
+        .header("Authorization", TestAuthentication.bearer(USER_ID))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"entries\": [" + entries + "]}"))
+      .andExpect(status().is(413));
+    Mockito.verify(glucoseRepository, Mockito.never()).save(Mockito.any());
+  }
 }

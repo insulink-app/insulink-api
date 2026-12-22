@@ -25,6 +25,9 @@ import java.util.stream.Collectors;
 
 @RestController
 public final class GlucoseReportController extends AppRestController {
+  /** Readings in one report. The app sends 60 at a time. */
+  private static final int MAXIMUM_ENTRIES = 5_000;
+
   private final GlucoseRepository glucoseRepository;
 
   private GlucoseReportController(
@@ -43,7 +46,7 @@ public final class GlucoseReportController extends AppRestController {
   ) {
     var body = ApiRequestBody.of(payload, response);
     var userId = findUserId(request);
-    var entries = body.getObjectList("entries");
+    var entries = body.getObjectList("entries", MAXIMUM_ENTRIES);
     return glucoseRepository.findByUserId(userId)
       .thenCompose(existing -> saveEntries(userId, entries, existing));
   }

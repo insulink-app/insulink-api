@@ -1,5 +1,6 @@
 package de.insulink.api.hashing;
 
+import de.mkammerer.argon2.Argon2Factory;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,8 +40,21 @@ final class HashingTest {
    */
   @Test
   void theHashCarriesTheVariantAndCostItWasWrittenWith() {
-    Assertions.assertTrue(hash.startsWith("$argon2i$"), hash);
+    Assertions.assertTrue(hash.startsWith("$argon2id$"), hash);
     Assertions.assertTrue(hash.contains("m=65536,t=3,p=1"), hash);
+  }
+
+  /**
+   * Every account created before the switch to Argon2id holds an Argon2i
+   * hash. Those must keep signing in, and still only with the right password.
+   */
+  @Test
+  void aHashWrittenBeforeTheSwitchToArgon2idStillVerifies() {
+    var legacyHash = Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2i)
+      .hash(3, 65536, 1, PASSWORD.toCharArray());
+    Assertions.assertTrue(legacyHash.startsWith("$argon2i$"), legacyHash);
+    Assertions.assertTrue(hashing.matches(PASSWORD, legacyHash));
+    Assertions.assertFalse(hashing.matches("wrong password", legacyHash));
   }
 
   /**

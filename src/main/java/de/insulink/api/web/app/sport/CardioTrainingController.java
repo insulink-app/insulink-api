@@ -28,6 +28,9 @@ import java.util.concurrent.CompletableFuture;
  */
 @RestController
 public final class CardioTrainingController extends AppRestController {
+  /** Trainings in one push. The app keeps the latest 500. */
+  private static final int MAXIMUM_TRAININGS = 5_000;
+
   private final CardioTrainingRepository trainingRepository;
 
   private CardioTrainingController(
@@ -55,7 +58,7 @@ public final class CardioTrainingController extends AppRestController {
     HttpServletResponse response
   ) {
     var userId = findUserId(request);
-    var fresh = ApiRequestBody.of(payload, response).getObjectList("trainings")
+    var fresh = ApiRequestBody.of(payload, response).getObjectList("trainings", MAXIMUM_TRAININGS)
       .stream().map(entry -> training(userId, entry)).toList();
     return SportCollection.create(trainingRepository).replaceSpan(userId,
       () -> trainingRepository.findByUserIdOrderByStartedAt(userId), fresh,

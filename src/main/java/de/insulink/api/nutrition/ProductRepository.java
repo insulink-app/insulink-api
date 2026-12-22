@@ -15,5 +15,5 @@ public interface ProductRepository
   CompletableFuture<List<Product>> findByUserIdOrderByOrderIndex(UUID userId);
 
   @Async
-  CompletableFuture<List<Product>> findByBarcode(String barcode);
+  CompletableFuture<List<Product>> findByUserIdAndBarcode(UUID userId, String barcode);
 }

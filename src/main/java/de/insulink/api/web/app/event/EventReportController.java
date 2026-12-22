@@ -25,6 +25,9 @@ import java.util.stream.Collectors;
 
 @RestController
 public final class EventReportController extends AppRestController {
+  /** Events in one report. The app keeps a log of 1500 and may resend all of it. */
+  private static final int MAXIMUM_ENTRIES = 10_000;
+
   private final EventRepository eventRepository;
 
   private EventReportController(
@@ -43,7 +46,7 @@ public final class EventReportController extends AppRestController {
   ) {
     var body = ApiRequestBody.of(payload, response);
     var userId = findUserId(request);
-    var entries = body.getObjectList("entries");
+    var entries = body.getObjectList("entries", MAXIMUM_ENTRIES);
     return eventRepository.findByUserId(userId)
       .thenCompose(existing -> saveEntries(userId, entries, existing));
   }

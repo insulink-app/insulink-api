@@ -37,7 +37,11 @@ public class SignInController extends AuthenticationController {
     this.unknownAccountHash = hashing.hash("unknown account");
   }
 
-  /** 1000 for wrong credentials, 1003 while the throttle refuses attempts. */
+  /**
+   * 1000 for wrong credentials, 1003 while the throttle refuses attempts. The
+   * attempt is counted before the password is verified, so requests sent at
+   * once cannot all slip past the limit.
+   */
   @RequestMapping(path = "/signin/", method = RequestMethod.POST)
   public CompletableFuture<ApiResponse> signIn(
     HttpServletRequest request, @RequestBody String payload,
@@ -45,8 +49,8 @@ public class SignInController extends AuthenticationController {
   ) {
     var body = ApiRequestBody.of(payload, response);
     var name = body.getString("name");
-    var address = String.valueOf(request.getHeader("X-Real-IP"));
-    if (throttle.isBlocked(name, address)) {
+    var address = findClientAddress(request);
+    if (!throttle.attempt(name, address)) {
       return ApiResponse.error(1003).future();
     }
     return signIn(name, body.getString("password"))
@@ -58,10 +62,9 @@ public class SignInController extends AuthenticationController {
     HttpServletRequest request, User user, String name, String address
   ) {
     if (user == null) {
-      throttle.recordFailure(name, address);
       return ApiResponse.error(1000).future();
     }
-    throttle.recordSuccess(name);
+    throttle.succeeded(name, address);
     return authenticationResponse(request, user);
   }
 

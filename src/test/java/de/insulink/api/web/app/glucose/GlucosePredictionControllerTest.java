@@ -144,22 +144,56 @@ final class GlucosePredictionControllerTest {
    * The app's background sync is debounced, so the newest readings are usually
    * not in the database yet when the forecast is asked for.
    */
-  @Test
-  void theReadingsTheAppHasNotSyncedYetAreForwardedAlong() throws Exception {
-    predict("""
-      {"horizon": 30, "readings": [
-        {"value": 118.5, "time": 1700000000000},
-        {"value": 121.0, "time": 1700000300000}
-      ]}""");
+  private List<GlucoseEntry> forwardedReadings() {
     @SuppressWarnings("unchecked")
     var readings = (ArgumentCaptor<List<GlucoseEntry>>) (ArgumentCaptor<?>)
       ArgumentCaptor.forClass(List.class);
     Mockito.verify(predictionClient).predict(Mockito.any(), readings.capture(),
       Mockito.anyInt());
-    Assertions.assertEquals(2, readings.getValue().size());
-    Assertions.assertEquals(118.5f, readings.getValue().getFirst().value());
-    Assertions.assertEquals(1_700_000_300_000L,
-      readings.getValue().getLast().recordedAt());
+    return readings.getValue();
+  }
+
+  private String reading(double value, long time) {
+    return "{\"value\": " + value + ", \"time\": " + time + "}";
+  }
+
+  @Test
+  void theReadingsTheAppHasNotSyncedYetAreForwardedAlong() throws Exception {
+    var now = System.currentTimeMillis();
+    predict("{\"horizon\": 30, \"readings\": [" + reading(118.5, now - 300_000L)
+      + ", " + reading(121.0, now) + "]}");
+    Assertions.assertEquals(2, forwardedReadings().size());
+    Assertions.assertEquals(118.5f, forwardedReadings().getFirst().value());
+    Assertions.assertEquals(now, forwardedReadings().getLast().recordedAt());
+  }
+
+  /**
+   * The sidecar takes a forwarded reading as given, so one that cannot be a
+   * fresh reading (long past, or dated ahead of the clock) is left out.
+   */
+  @Test
+  void readingsOutsideTheRecentWindowAreNotForwarded() throws Exception {
+    var now = System.currentTimeMillis();
+    predict("{\"horizon\": 30, \"readings\": ["
+      + reading(90, now - Duration.ofDays(15).toMillis()) + ", "
+      + reading(100, now - Duration.ofDays(13).toMillis()) + ", "
+      + reading(110, now + Duration.ofMinutes(2).toMillis()) + ", "
+      + reading(400, now + Duration.ofHours(1).toMillis()) + "]}")
+      .andExpect(status().isOk());
+    Assertions.assertEquals(List.of(100f, 110f),
+      forwardedReadings().stream().map(GlucoseEntry::value).toList());
+  }
+
+  @Test
+  void onlyTheNewestReadingsOfAnOversizedListAreForwarded() throws Exception {
+    var now = System.currentTimeMillis();
+    var readings = java.util.stream.IntStream.range(0, 1_000)
+      .mapToObj(index -> reading(index, now - (1_000 - index) * 60_000L))
+      .collect(java.util.stream.Collectors.joining(","));
+    predict("{\"horizon\": 30, \"readings\": [" + readings + "]}")
+      .andExpect(status().isOk());
+    Assertions.assertEquals(300, forwardedReadings().size());
+    Assertions.assertEquals(999f, forwardedReadings().getLast().value());
   }
 
   @Test
@@ -244,5 +278,22 @@ final class GlucosePredictionControllerTest {
       .andExpect(jsonPath("$.error.code").value(1500));
     Mockito.verify(predictionClient, Mockito.never())
       .backtest(Mockito.any(), Mockito.anyInt(), Mockito.any(), Mockito.any());
+  }
+
+  @Test
+  void aWindowEndAheadOfTheClockIsCutBackToNow() throws Exception {
+    var ahead = System.currentTimeMillis() + Duration.ofDays(30).toMillis();
+    backtest("{\"horizon\": 30, \"until\": " + ahead + "}")
+      .andExpect(status().isOk());
+    Assertions.assertTrue(forwardedBound(1)
+      <= System.currentTimeMillis() + Duration.ofMinutes(5).toMillis());
+  }
+
+  @Test
+  void aWindowEndInThePastIsForwardedAsItStands() throws Exception {
+    var until = System.currentTimeMillis() - Duration.ofDays(3).toMillis();
+    backtest("{\"horizon\": 30, \"until\": " + until + "}")
+      .andExpect(status().isOk());
+    Assertions.assertEquals(until, forwardedBound(1));
   }
 }

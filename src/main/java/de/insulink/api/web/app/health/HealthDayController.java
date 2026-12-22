@@ -32,6 +32,9 @@ import java.util.concurrent.CompletableFuture;
  */
 @RestController
 public final class HealthDayController extends AppRestController {
+  /** Days in one push, one per calendar day: more than a hundred years. */
+  private static final int MAXIMUM_DAYS = 40_000;
+
   private final HealthDayRepository dayRepository;
 
   private HealthDayController(
@@ -57,7 +60,7 @@ public final class HealthDayController extends AppRestController {
     HttpServletResponse response
   ) {
     var userId = findUserId(request);
-    var fresh = ApiRequestBody.of(payload, response).getObjectList("days")
+    var fresh = ApiRequestBody.of(payload, response).getObjectList("days", MAXIMUM_DAYS)
       .stream().map(entry -> day(userId, entry)).toList();
     return AsyncIterator.execute(fresh, dayRepository::upsert)
       .thenApply(_ -> ApiResponse.success());
