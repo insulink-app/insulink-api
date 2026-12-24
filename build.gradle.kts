@@ -57,7 +57,7 @@ dependencies {
   implementation("org.springframework:spring-core:7.1.1")
   implementation("org.springframework.data:spring-data-jpa:4.2.1")
   implementation("org.springframework.boot:spring-boot-starter-data-jpa:4.2.1")
-  implementation("com.h2database:h2:2.5.252")
+  implementation("com.h2database:h2:2.6.260")
 
   implementation("de.mkammerer:argon2-jvm:2.12")
 
