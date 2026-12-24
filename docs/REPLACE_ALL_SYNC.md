@@ -90,6 +90,12 @@ Drinks are capped at 500 on the phone, so their sync deletes only from the
 oldest pushed drink on (`DrinkRepository.deleteOfUserSince`); an empty push
 deletes nothing. The inventory sync runs through `ReplaceQueue` as well.
 
+## Medications
+
+The plan and the intake log are replaced whole, each through `UserCollection`.
+A push that cannot be read completely is refused before anything is deleted, and
+the app sends nothing before its first successful pull (`docs/MEDICATION.md`).
+
 ## Not transactional
 
 Delete and inserts are separate async steps. A failure in between answers the
