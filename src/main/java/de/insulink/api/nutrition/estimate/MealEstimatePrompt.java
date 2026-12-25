@@ -19,7 +19,11 @@ import org.json.JSONObject;
  */
 @RequiredArgsConstructor(staticName = "create")
 public final class MealEstimatePrompt {
-  private static final String MODEL = "opus";
+  /**
+   * The full model id, not the "opus" alias: the runner's CLI comes from the
+   * installer's stable channel, whose alias can still point at the Opus before.
+   */
+  private static final String MODEL = "claude-opus-5-6";
   /**
    * Answers when Opus is overloaded, instead of a failure or a long wait. It
    * counts pieces less reliably, which the user corrects in the app anyway.
