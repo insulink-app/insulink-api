@@ -153,10 +153,16 @@ the subscription's tokens.
   built by `.github/workflows/claude-runner.yml`: on a push to `main` that
   touches `claude-runner/` or the workflow, every Monday (so the CLI the
   installer fetches stays current), and by hand (`workflow_dispatch`). Pull
-  requests touching the runner only build it. The Node base image is pinned by digest and the CLI comes from the installer's
-  `stable` channel (`--build-arg CLAUDE_CODE_VERSION=x.y.z` pins one), checked
-  against the installer's SHA-256 manifest. Dependabot keeps the Node base
-  image current.
+  requests touching the runner only build it. The Node base image is pinned by
+  digest and the CLI comes from the installer's `latest` channel
+  (`--build-arg CLAUDE_CODE_VERSION=x.y.z` pins one), checked against the
+  installer's SHA-256 manifest. Dependabot keeps the Node base image current.
+- The api asks for the aliases `opus` and `sonnet`, never a full model id, and
+  the CLI in the image resolves them. So the newest Opus answers from the first
+  image built after the CLI release that moves the alias, at the latest the
+  Monday after. The `stable` channel trails `latest` by several releases: on
+  2026-12-25 its 2.1.352 still resolved `opus` to Opus 5.5 while 2.1.358 gave
+  Opus 5.6.
 - The package appears on GHCR only after the first publish, that is once this
   change is merged to `main`. GHCR creates it private; make it public
   (package settings) or `docker login ghcr.io` on the server.

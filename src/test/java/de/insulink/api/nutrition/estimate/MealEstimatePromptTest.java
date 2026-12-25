@@ -31,7 +31,7 @@ final class MealEstimatePromptTest {
       Set.of("model", "fallback_model", "json_schema", "system_prompt", "message",
         "web_search"),
       request.keySet());
-    Assertions.assertEquals("claude-opus-5-6", request.getString("model"));
+    Assertions.assertEquals("opus", request.getString("model"));
     Assertions.assertEquals("sonnet", request.getString("fallback_model"));
   }
 
