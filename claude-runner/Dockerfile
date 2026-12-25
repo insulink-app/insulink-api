@@ -2,10 +2,13 @@
 # fetches the CLI with the official installer; the final image keeps only its
 # single binary, no curl, and runs as the unprivileged node user. The base
 # image is pinned by digest (Dependabot moves it). The CLI comes from the
-# installer's "stable" channel, which the installer checks against its SHA-256
-# manifest; --build-arg CLAUDE_CODE_VERSION=x.y.z pins an exact release.
+# installer's "latest" channel, which the installer checks against its SHA-256
+# manifest: the CLI resolves the "opus" and "sonnet" aliases the api asks for,
+# and "stable" trails by several releases, so it keeps answering with the Opus
+# before for that long. --build-arg CLAUDE_CODE_VERSION=x.y.z pins an exact
+# release when a new one breaks the runner.
 FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS install
-ARG CLAUDE_CODE_VERSION=stable
+ARG CLAUDE_CODE_VERSION=latest
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 USER node
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION" \
