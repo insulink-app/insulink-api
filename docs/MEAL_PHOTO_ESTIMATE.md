@@ -86,7 +86,10 @@ m1 | 35 min ago, recent | Toast | estimated: Toast 4 pcs 100 g, 48 g carbs | log
 
 Where logged differs from estimated the user corrected the estimate, and the
 prompt says to take the logged piece weight and portion of the same food as
-the anchor, over the typical portions. The photo still decides what is on the
+the anchor, over the typical portions. A logged total can differ from the sum
+of its foods: the user typed over it, or the app corrected it after a revision
+(below), which changes the total and leaves the foods as they were. The prompt
+says the total is then the one to go by. The photo still decides what is on the
 plate: an earlier meal never adds a food or a piece. Only text goes in, never
 the earlier photos, which would multiply the tokens of all three runs. The
 keys `m1` to `m10` stand for the meals, so the model copies no ids.
