@@ -66,13 +66,13 @@ public final class MealPhotoEstimator {
    */
   public CompletableFuture<MealEstimate> estimate(
     UUID userId, MealImages images, String language, MealFoodDatabase foods,
-    MealEstimateRun run,
+    MealEstimateHistory history, MealEstimateRun run,
     Consumer<MealEstimateStep> onStep
   ) {
-    var prompt = MealEstimatePrompt.create(images, language, foods);
+    var prompt = MealEstimatePrompt.create(images, language, foods, history);
     try {
       return CompletableFuture.supplyAsync(
-        () -> median(userId, prompt, foods, run, onStep), queue);
+        () -> median(userId, prompt, foods, history, run, onStep), queue);
     } catch (RejectedExecutionException exception) {
       return CompletableFuture.failedFuture(exception);
     }
@@ -85,11 +85,13 @@ public final class MealPhotoEstimator {
    * 1604 and no photo is kept. Queues a web check of every unchecked database
    * product the kept run used, which runs after this answer, and remembers what
    * that run found on the web for the user's next estimate. The estimate
-   * carries where it came from and what every run said, for the AI log.
+   * carries where it came from and what every run said, for the AI log, and
+   * the kept run's revisions of earlier meals that a second run shares.
    */
   private MealEstimate median(
     UUID userId, MealEstimatePrompt prompt, MealFoodDatabase foods,
-    MealEstimateRun run, Consumer<MealEstimateStep> onStep
+    MealEstimateHistory history, MealEstimateRun run,
+    Consumer<MealEstimateStep> onStep
   ) {
     var replies = replies(prompt.request(), run, onStep);
     if (run.cancelled()) {
@@ -100,7 +102,8 @@ public final class MealPhotoEstimator {
     learner.learnLater(userId, kept.webItems());
     return kept.estimate().orElseThrow()
       .withOrigin(prompt.origin().answeredBy(kept.model()))
-      .withRuns(replies.runsJson());
+      .withRuns(replies.runsJson())
+      .withRevisions(replies.revisions(kept, history));
   }
 
   /**

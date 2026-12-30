@@ -55,6 +55,27 @@ public final class MealEstimateReplies {
     return Optional.of(answered.get((answered.size() - 1) / 2));
   }
 
+  /**
+   * The revisions of earlier meals the {@code kept} run made that another run
+   * made too and {@code history} lets through. The other runs' values for the
+   * same meal are the second opinions a revision needs.
+   */
+  public List<MealRevision> revisions(
+    MealEstimateReply kept, MealEstimateHistory history
+  ) {
+    return kept.revisions().stream()
+      .flatMap(claim -> history.revision(claim,
+        secondOpinions(kept, claim.optString("meal"))).stream())
+      .toList();
+  }
+
+  private List<Double> secondOpinions(MealEstimateReply kept, String meal) {
+    return replies.stream().filter(reply -> reply != kept)
+      .flatMap(reply -> reply.revisions().stream())
+      .filter(claim -> meal.equals(claim.optString("meal")))
+      .map(claim -> claim.optDouble("carbs")).toList();
+  }
+
   /** What each run said, in the order they arrived, as a JSON array. */
   public String runsJson() {
     return new JSONArray(replies.stream().map(MealEstimateReply::runInformation)

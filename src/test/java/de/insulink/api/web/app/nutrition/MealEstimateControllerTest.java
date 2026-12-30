@@ -13,8 +13,10 @@ import de.insulink.api.nutrition.estimate.MealEstimateRuns;
 import de.insulink.api.nutrition.estimate.MealEstimateStep;
 import de.insulink.api.nutrition.estimate.MealImages;
 import de.insulink.api.nutrition.estimate.MealPhoto;
+import de.insulink.api.nutrition.estimate.MealRevision;
 import de.insulink.api.nutrition.estimate.MealPhotoEstimator;
 import de.insulink.api.nutrition.estimate.MealPhotoRepository;
+import de.insulink.api.nutrition.MealRepository;
 import de.insulink.api.nutrition.ProductRepository;
 import de.insulink.api.nutrition.check.ProductCheckRepository;
 import de.insulink.api.nutrition.learned.ProductLearner;
@@ -80,6 +82,8 @@ final class MealEstimateControllerTest {
   private ProductLearner productLearner;
   @MockitoBean
   private AiDecisionRepository decisionRepository;
+  @MockitoBean
+  private MealRepository mealRepository;
   private final MealEstimateRun run = MealEstimateRun.create("run");
 
   @BeforeEach
@@ -100,6 +104,12 @@ final class MealEstimateControllerTest {
     Mockito.when(productLearner.known(USER_ID))
       .thenReturn(CompletableFuture.completedFuture(List.of()));
     Mockito.when(runs.open(Mockito.eq(USER_ID), Mockito.any())).thenReturn(run);
+    Mockito.when(mealRepository.findByUserIdAndTimeGreaterThan(
+        Mockito.eq(USER_ID), Mockito.anyLong()))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
+    Mockito.when(mealPhotoRepository.findSummariesOfUserSince(
+        Mockito.eq(USER_ID), Mockito.anyLong()))
+      .thenReturn(CompletableFuture.completedFuture(List.of()));
   }
 
   private void estimatesToday(long count) {
@@ -109,7 +119,7 @@ final class MealEstimateControllerTest {
   }
 
   private void estimatorAnswers(CompletableFuture<MealEstimate> answer) {
-    Mockito.when(estimator.estimate(Mockito.eq(USER_ID), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(answer);
+    Mockito.when(estimator.estimate(Mockito.eq(USER_ID), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(answer);
   }
 
   private ResultActions send(byte[] image) throws Exception {
@@ -138,6 +148,35 @@ final class MealEstimateControllerTest {
     Assertions.assertEquals(USER_ID, saved.getValue().userId());
     Assertions.assertArrayEquals(JPEG, saved.getValue().image());
     Assertions.assertEquals(72, saved.getValue().carbs());
+  }
+
+  /**
+   * A revision of an earlier meal is not stored with the photo, so it has to
+   * reach the answer from the estimate itself.
+   */
+  @Test
+  void aRevisionOfAnEarlierMealIsAnswered() throws Exception {
+    estimatorAnswers(CompletableFuture.completedFuture(
+      MealEstimate.create("Toast", List.of(
+          MealEstimateItem.create("Toast", 2, 50, 24, 2, 4, 130, "packaging")))
+        .withRevisions(List.of(new MealRevision("earlier-photo", 1700L, "Toast",
+          30, 48, "The pack shows 35 g a slice.")))));
+    send(JPEG)
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.revisions[0].photo_id").value("earlier-photo"))
+      .andExpect(jsonPath("$.revisions[0].time").value(1700))
+      .andExpect(jsonPath("$.revisions[0].logged_carbs").value(30.0))
+      .andExpect(jsonPath("$.revisions[0].carbs").value(48.0));
+  }
+
+  @Test
+  void anEstimateWithoutRevisionsAnswersAnEmptyList() throws Exception {
+    estimatorAnswers(CompletableFuture.completedFuture(
+      MealEstimate.create("Reis", List.of(
+        MealEstimateItem.create("Reis", 0, 300, 84, 1, 7, 390, "estimate")))));
+    send(JPEG)
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.revisions").isEmpty());
   }
 
   @Test
@@ -272,7 +311,7 @@ final class MealEstimateControllerTest {
         MealEstimateItem.create("Toast", 4, 100, 48, 4, 9, 260, "database")))));
     sendBoth(JPEG, front).andExpect(jsonPath("$.name").value("Toast"));
     var images = ArgumentCaptor.forClass(MealImages.class);
-    Mockito.verify(estimator).estimate(Mockito.eq(USER_ID), images.capture(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
+    Mockito.verify(estimator).estimate(Mockito.eq(USER_ID), images.capture(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
     Assertions.assertEquals(2, images.getValue().images().size());
     var saved = ArgumentCaptor.forClass(MealPhoto.class);
     Mockito.verify(mealPhotoRepository).save(saved.capture());

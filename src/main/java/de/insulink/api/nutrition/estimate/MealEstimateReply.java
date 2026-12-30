@@ -70,6 +70,16 @@ public final class MealEstimateReply {
     return information;
   }
 
+  /**
+   * The earlier meals this run says were logged wrongly, as the model wrote
+   * them ({@code meal}, {@code carbs}, {@code reason}). Claims, not yet
+   * checked: {@link MealEstimateHistory#revision} decides which hold.
+   */
+  public List<JSONObject> revisions() {
+    return reply.structuredOutput().map(output -> output.optJSONArray("revisions"))
+      .stream().flatMap(this::objects).toList();
+  }
+
   /** The barcodes of the food database entries the items were taken from. */
   public List<String> databaseBarcodes() {
     return items().map(item -> item.optString("database_barcode"))
