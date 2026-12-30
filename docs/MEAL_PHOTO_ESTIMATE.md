@@ -3,7 +3,8 @@
 `POST /v1/nutrition/estimate/` takes one to ten photos of a meal and answers
 with Claude's estimate of the pictured portion: `name`, `grams`, `carbs`, `fat`, `protein`,
 `kcal` (totals, not per 100 g), `items` (the same six fields for every food on
-the plate; the totals are their sums), and the `photo_id` of the stored photo.
+the plate; the totals are their sums), the `photo_id` of the stored photo, and
+`revisions` of earlier meals (mostly empty, see Earlier meals and revisions).
 
 ```json
 { "images": ["<base64 JPEG>", "<base64 JPEG>", "..."],
@@ -70,6 +71,62 @@ confirms or changes it before any dose. An estimate without a usable
 `absorption` (an old stored one, a malformed answer) carries none, and the app
 falls back to its own carbohydrate and fat limits. Stored on the photo as JSON
 (`nutrition_meal_photos.absorption`, nullable).
+
+## Earlier meals and revisions
+
+People often eat the same meal again, and the server already holds both sides
+of every photographed one: the raw estimate (`nutrition_meal_photos`) and the
+meal as the user corrected and logged it (`nutrition_meals`, whose entries
+carry the `photo_id`). `MealEstimateHistory` hands the model the newest ten of
+the last 30 days as text, one line each:
+
+```
+m1 | 35 min ago, recent | Toast | estimated: Toast 4 pcs 100 g, 48 g carbs | logged 67 g carbs: Toast 140 g, 67 g carbs
+```
+
+Where logged differs from estimated the user corrected the estimate, and the
+prompt says to take the logged piece weight and portion of the same food as
+the anchor, over the typical portions. A logged total can differ from the sum
+of its foods: the user typed over it, or the app corrected it after a revision
+(below), which changes the total and leaves the foods as they were. The prompt
+says the total is then the one to go by. The photo still decides what is on the
+plate: an earlier meal never adds a food or a piece. Only text goes in, never
+the earlier photos, which would multiply the tokens of all three runs. The
+keys `m1` to `m10` stand for the meals, so the model copies no ids.
+
+A line marked `recent` (logged within the last two hours, the absorption time
+the app's calculator assumes) may be revised.
+When the new photo clearly shows that such a meal was something else, the same
+product again with its label readable for instance, the answer names it:
+
+```
+"revisions": [{"meal": "m1", "carbs": 48, "reason": "The pack shows 35 g a slice."}]
+```
+
+That number can move a dose, so `EarlierMeal.revision` lets little through:
+
+- the key has to be one that was handed out, and its meal still `recent`;
+- a meal the run names twice is revised once, by its first claim;
+- the change has to be at least 5 g;
+- a second run has to revise the same meal in the same direction
+  (`MealEstimateReplies.revisions`). Of the runs that agree, the value closest
+  to the logged one is kept. When two runs agree on the plate early, the third
+  is stopped and those two are all there is.
+
+The response carries what is left, with what the app needs to find the meal:
+
+```
+"revisions": [{"photo_id": "<earlier photo>", "time": 1798761600000,
+               "name": "Toast", "logged_carbs": 30, "carbs": 48,
+               "reason": "The pack shows 35 g a slice."}]
+```
+
+`time` is the meal's logged time, the app's key for it. The app shows the
+revision in the bolus calculator and counts the carbohydrates still to arrive
+into the current dose only when the user switches it on
+(`insulink-app` `docs/PHOTO_REVISION.md`). Nothing here changes a logged meal.
+Revisions are not stored with the photo; they are in the log of AI judgements
+with the rest of the answer. An app that does not know the field ignores it.
 
 ## How it runs
 

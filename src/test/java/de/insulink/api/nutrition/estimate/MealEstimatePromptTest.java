@@ -17,7 +17,36 @@ final class MealEstimatePromptTest {
   private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01};
 
   private static MealEstimatePrompt prompt(String language) {
-    return MealEstimatePrompt.create(MealImages.create(List.of(MealImage.create(JPEG))), language, MealFoodDatabase.empty());
+    return prompt(language, MealEstimateHistory.empty());
+  }
+
+  private static MealEstimatePrompt prompt(
+    String language, MealEstimateHistory history
+  ) {
+    return MealEstimatePrompt.create(
+      MealImages.create(List.of(MealImage.create(JPEG))), language,
+      MealFoodDatabase.empty(), history);
+  }
+
+  /** The earlier meals go in as text between the photos and the ask. */
+  @Test
+  void theEarlierMealsGoInAsText() {
+    var now = 1_800_000_000_000L;
+    var photoId = UUID.randomUUID();
+    var meal = de.insulink.api.nutrition.Meal.create(UUID.randomUUID(),
+      UUID.randomUUID(), now - 600_000, 60, 120, 5,
+      "[{\"name\":\"Toast\",\"unit\":\"g\",\"amount\":140,\"carbs\":60,"
+        + "\"photo_id\":\"" + photoId + "\"}]", false, null);
+    var history = MealEstimateHistory.create(List.of(meal),
+      List.of(new MealPhotoSummary(photoId, "Toast", "[]")), now);
+    var content = message(prompt("de", history))
+      .getJSONObject("message").getJSONArray("content");
+    Assertions.assertEquals(3, content.length());
+    Assertions.assertTrue(
+      content.getJSONObject(1).getString("text").startsWith("Earlier meals:\nm1 | "));
+    Assertions.assertTrue(new JSONObject(prompt("de").request()
+      .getString("json_schema")).getJSONArray("required").toList()
+      .contains("revisions"));
   }
 
   private static JSONObject message(MealEstimatePrompt prompt) {
@@ -71,7 +100,8 @@ final class MealEstimatePromptTest {
   void everyPhotoGoesOverStdinBeforeTheAsk() {
     var second = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x02};
     var images = MealImages.create(List.of(MealImage.create(JPEG), MealImage.create(second)));
-    var content = message(MealEstimatePrompt.create(images, "en", MealFoodDatabase.empty()))
+    var content = message(MealEstimatePrompt.create(images, "en", MealFoodDatabase.empty(),
+        MealEstimateHistory.empty()))
       .getJSONObject("message").getJSONArray("content");
     Assertions.assertEquals(3, content.length());
     Assertions.assertEquals(MealImage.create(second).base64(),
@@ -91,7 +121,8 @@ final class MealEstimatePromptTest {
       54.0, 31.0, 9.0, 560.0, 0);
     var line = MealEstimatePrompt.create(
       MealImages.create(List.of(MealImage.create(JPEG))), "en",
-      MealFoodDatabase.create(List.of(product), List.of(), List.of())).request().toString();
+      MealFoodDatabase.create(List.of(product), List.of(), List.of()),
+      MealEstimateHistory.empty()).request().toString();
     Assertions.assertTrue(line.contains("400 | Kinder | Country | 23.5 g | 54.0 | 31.0 | 9.0 | 560.0"));
   }
 }

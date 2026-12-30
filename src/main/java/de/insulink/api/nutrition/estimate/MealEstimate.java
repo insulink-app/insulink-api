@@ -22,7 +22,8 @@ import java.util.stream.IntStream;
  * they can never disagree with the breakdown the user sees. A guess to be
  * checked by the user, never a dose input on its own. No items means no food.
  * {@code absorption} is null when the model gave none, as for every estimate
- * stored before it existed.
+ * stored before it existed. {@code revisions} are its second looks at earlier
+ * meals ({@link MealRevision}); they are not stored with the photo.
  */
 @Getter
 @Accessors(fluent = true)
@@ -38,9 +39,11 @@ public final class MealEstimate {
   /** What every run said, as a JSON array; null when read back from storage. */
   @With
   private final String runs;
+  @With
+  private final List<MealRevision> revisions;
 
   public static MealEstimate create(String name, List<MealEstimateItem> items) {
-    return new MealEstimate(name, items, null, null, null);
+    return new MealEstimate(name, items, null, null, null, List.of());
   }
 
   /** Reads the structured output the CLI validated against the schema. */
@@ -99,12 +102,18 @@ public final class MealEstimate {
     return information;
   }
 
+  /** The revisions as the response's {@code revisions} array. */
+  public List<Map<String, Object>> revisionsInformation() {
+    return revisions.stream().map(MealRevision::information).toList();
+  }
+
   /**
    * Everything the model said, for the log of AI judgements: the answer the
    * app got, plus the runs it was picked from.
    */
   public JSONObject advice() {
     return new JSONObject(information())
+      .put("revisions", revisionsInformation())
       .put("runs", new JSONArray(runs == null ? "[]" : runs));
   }
 

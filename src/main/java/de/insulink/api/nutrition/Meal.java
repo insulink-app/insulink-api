@@ -10,9 +10,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * A logged meal: its carbs, the glucose and bolus it was dosed with, when, and
@@ -59,6 +65,21 @@ public final class Meal {
    */
   public List<Object> content() {
     return Arrays.asList(contentBesidesBolus(), bolus);
+  }
+
+  /**
+   * The photo this meal was estimated from: every entry of a photographed meal
+   * carries its id. Empty for any other meal, and for entries that do not read.
+   */
+  public Optional<UUID> photoId() {
+    try {
+      var array = new JSONArray(entries);
+      return IntStream.range(0, array.length()).mapToObj(array::optJSONObject)
+        .filter(Objects::nonNull).map(entry -> entry.optString("photo_id"))
+        .filter(id -> !id.isBlank()).findFirst().map(UUID::fromString);
+    } catch (JSONException | IllegalArgumentException _) {
+      return Optional.empty();
+    }
   }
 
   /** {@link #content()} without the bolus: what a later confirmed dose leaves alone. */

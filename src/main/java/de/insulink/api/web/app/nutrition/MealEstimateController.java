@@ -2,10 +2,12 @@ package de.insulink.api.web.app.nutrition;
 
 import de.insulink.api.ai.AiDecision;
 import de.insulink.api.ai.AiDecisionRepository;
+import de.insulink.api.nutrition.MealRepository;
 import de.insulink.api.nutrition.Product;
 import de.insulink.api.nutrition.ProductRepository;
 import de.insulink.api.nutrition.check.ProductCheckRepository;
 import de.insulink.api.nutrition.estimate.MealEstimate;
+import de.insulink.api.nutrition.estimate.MealEstimateHistory;
 import de.insulink.api.nutrition.estimate.MealFoodDatabase;
 import de.insulink.api.nutrition.estimate.MealEstimateLimit;
 import de.insulink.api.nutrition.estimate.MealEstimateAttempts;
@@ -60,6 +62,7 @@ public final class MealEstimateController extends AppRestController {
   private final ProductCheckRepository productCheckRepository;
   private final ProductLearner productLearner;
   private final AiDecisionRepository decisionRepository;
+  private final MealRepository mealRepository;
 
   private MealEstimateController(
     @Qualifier("authenticationKey") Key authenticationKey,
@@ -68,7 +71,8 @@ public final class MealEstimateController extends AppRestController {
     MealEstimateRuns runs, MealEstimateAttempts attempts,
     ProductRepository productRepository,
     ProductCheckRepository productCheckRepository,
-    ProductLearner productLearner, AiDecisionRepository decisionRepository
+    ProductLearner productLearner, AiDecisionRepository decisionRepository,
+    MealRepository mealRepository
   ) {
     super(authenticationKey, userRepository);
     this.estimator = estimator;
@@ -80,6 +84,7 @@ public final class MealEstimateController extends AppRestController {
     this.productCheckRepository = productCheckRepository;
     this.productLearner = productLearner;
     this.decisionRepository = decisionRepository;
+    this.mealRepository = mealRepository;
   }
 
   /**
@@ -116,8 +121,10 @@ public final class MealEstimateController extends AppRestController {
     return mealPhotoRepository.countByUserIdAndTakenAtGreaterThan(userId, dayAgo)
       .thenCompose(today -> usedUp(userId, today) ?
         ApiResponse.error(1603, "daily limit reached").future() :
-        foods(userId).thenCompose(foods -> estimateMeal(userId, images,
-          body.getString("language", 2), foods, runId(body))));
+        foods(userId).thenCombine(history(userId), (foods, history) ->
+            estimateMeal(userId, images, body.getString("language", 2), foods,
+              history, runId(body)))
+          .thenCompose(answer -> answer));
   }
 
   /**
@@ -141,6 +148,20 @@ public final class MealEstimateController extends AppRestController {
           MealFoodDatabase.create(products, checks, learned)));
   }
 
+  /**
+   * The user's last photographed meals: what was logged, beside the estimate
+   * each was logged from.
+   * ponytail: reads every meal and estimate of the reach to pick ten; a join
+   * on the photo id if an account's month ever weighs on an estimate.
+   */
+  private CompletableFuture<MealEstimateHistory> history(UUID userId) {
+    var now = System.currentTimeMillis();
+    var since = now - MealEstimateHistory.REACH.toMillis();
+    return mealRepository.findByUserIdAndTimeGreaterThan(userId, since)
+      .thenCombine(mealPhotoRepository.findSummariesOfUserSince(userId, since),
+        (meals, photos) -> MealEstimateHistory.create(meals, photos, now));
+  }
+
   /** The app's id for this run; empty from an app too old to cancel one. */
   private String runId(ApiRequestBody body) {
     return body.has("run_id") ? body.getString("run_id", 64) : "";
@@ -159,15 +180,15 @@ public final class MealEstimateController extends AppRestController {
 
   private CompletableFuture<ApiResponse> estimateMeal(
     UUID userId, MealImages images, String language, MealFoodDatabase foods,
-    String runId
+    MealEstimateHistory history, String runId
   ) {
     progress.report(userId, MealEstimateStep.looking());
     var run = runs.open(userId, runId);
-    return estimator.estimate(userId, images, language, foods, run,
+    return estimator.estimate(userId, images, language, foods, history, run,
         step -> progress.report(userId, step))
       .whenComplete((estimate, failure) -> finish(userId, run, failure == null))
-      .thenCompose(estimate -> keep(userId, images, estimate))
-      .thenApply(this::estimateResponse)
+      .thenCompose(estimate -> keep(userId, images, estimate)
+        .thenApply(photo -> estimateResponse(photo, estimate)))
       .exceptionally(failure -> estimateFailed(run, failure));
   }
 
@@ -216,10 +237,12 @@ public final class MealEstimateController extends AppRestController {
 
   /**
    * The estimate plus the stored photo's {@code photo_id}, which the app keeps on
-   * the meal entry so the photo can be opened again from the meal log.
+   * the meal entry so the photo can be opened again from the meal log, and the
+   * {@code revisions} of earlier meals, which are not stored with the photo.
    */
-  private ApiResponse estimateResponse(MealPhoto photo) {
+  private ApiResponse estimateResponse(MealPhoto photo, MealEstimate estimate) {
     return ApiResponse.success(photo.estimate().information())
-      .expand(Map.of("photo_id", photo.id().toString()));
+      .expand(Map.of("photo_id", photo.id().toString(),
+        "revisions", estimate.revisionsInformation()));
   }
 }

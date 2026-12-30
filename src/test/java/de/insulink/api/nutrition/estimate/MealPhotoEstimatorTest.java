@@ -34,7 +34,8 @@ final class MealPhotoEstimatorTest {
     try (var stub = ClaudeRunnerStub.start()) {
       stub.reply(RESULT);
       var estimate = estimator(stub).estimate(USER_ID, IMAGES, "de",
-        MealFoodDatabase.empty(), MealEstimateRun.create("run"), _ -> { })
+        MealFoodDatabase.empty(), MealEstimateHistory.empty(),
+        MealEstimateRun.create("run"), _ -> { })
         .get(10, TimeUnit.SECONDS);
       Assertions.assertEquals(24, estimate.carbs());
       Assertions.assertTrue(stub.receivedBodies().size() >= 2);
@@ -48,7 +49,7 @@ final class MealPhotoEstimatorTest {
       stub.reply(RESULT).holdOpen(true);
       var run = MealEstimateRun.create("run");
       var pending = estimator(stub).estimate(USER_ID, IMAGES, "de",
-        MealFoodDatabase.empty(), run, _ -> { });
+        MealFoodDatabase.empty(), MealEstimateHistory.empty(), run, _ -> { });
       waitForRuns(stub);
       run.cancel();
       Assertions.assertTrue(stub.hungUp());

@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.json.JSONArray;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -53,6 +54,31 @@ public final class MealEstimateReplies {
       return Optional.empty();
     }
     return Optional.of(answered.get((answered.size() - 1) / 2));
+  }
+
+  /**
+   * The revisions of earlier meals the {@code kept} run made that another run
+   * made too and {@code history} lets through. The other runs' values for the
+   * same meal are the second opinions a revision needs. A meal the run names
+   * twice is revised once, by its first claim: the app adds every revision it
+   * is handed to the dose, so a repeated one would count twice.
+   */
+  public List<MealRevision> revisions(
+    MealEstimateReply kept, MealEstimateHistory history
+  ) {
+    var named = new HashSet<String>();
+    return kept.revisions().stream()
+      .filter(claim -> named.add(claim.optString("meal")))
+      .flatMap(claim -> history.revision(claim,
+        secondOpinions(kept, claim.optString("meal"))).stream())
+      .toList();
+  }
+
+  private List<Double> secondOpinions(MealEstimateReply kept, String meal) {
+    return replies.stream().filter(reply -> reply != kept)
+      .flatMap(reply -> reply.revisions().stream())
+      .filter(claim -> meal.equals(claim.optString("meal")))
+      .map(claim -> claim.optDouble("carbs")).toList();
   }
 
   /** What each run said, in the order they arrived, as a JSON array. */

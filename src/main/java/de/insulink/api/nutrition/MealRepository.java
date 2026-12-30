@@ -18,6 +18,10 @@ public interface MealRepository extends UserOwnedRepository<Meal, UUID> {
   @Async
   CompletableFuture<List<Meal>> findByUserIdOrderByTime(UUID userId);
 
+  /** The user's meals logged after {@code after} (epoch ms). */
+  @Async
+  CompletableFuture<List<Meal>> findByUserIdAndTimeGreaterThan(UUID userId, long after);
+
   /**
    * Deletes the user's meals logged at or after {@code since}: the span a meal
    * sync covers. The app holds only its newest meals, so a sync must not touch
