@@ -81,10 +81,10 @@ final class MealEstimateHistoryTest {
     Assertions.assertTrue(history.revision(claim("m7", 48), List.of(50.0)).isEmpty());
   }
 
-  /** After three hours the carbohydrates have arrived: nothing left to dose. */
+  /** After two hours the carbohydrates have arrived: nothing left to dose. */
   @Test
-  void aMealOlderThanThreeHoursIsNotRevised() {
-    var history = history(meal(181, 30, TOAST, null));
+  void aMealOlderThanTwoHoursIsNotRevised() {
+    var history = history(meal(121, 30, TOAST, null));
     Assertions.assertTrue(history.revision(claim("m1", 48), List.of(50.0)).isEmpty());
   }
 

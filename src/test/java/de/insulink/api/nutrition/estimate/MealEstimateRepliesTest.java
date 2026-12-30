@@ -5,8 +5,10 @@ import org.junit.jupiter.api.Test;
 
 import de.insulink.api.nutrition.Meal;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Of three runs on one meal the carb outliers on either side must not win, a failed
@@ -64,12 +66,15 @@ final class MealEstimateRepliesTest {
       List.of(new MealPhotoSummary(PHOTO_ID, "Toast", "[]")), NOW);
   }
 
-  private static MealEstimateReply revising(double carbs, double earlierCarbs) {
+  /** A run that revises m1 once for each of {@code earlierCarbs}. */
+  private static MealEstimateReply revising(double carbs, double... earlierCarbs) {
+    var claims = Arrays.stream(earlierCarbs).mapToObj(earlier -> "{\"meal\":\"m1\","
+      + "\"carbs\":" + earlier + ",\"reason\":\"The pack shows more.\"}")
+      .collect(Collectors.joining(","));
     return MealEstimateReply.create("{\"type\":\"result\",\"is_error\":false,"
       + "\"structured_output\":{\"name\":\"Toast\",\"items\":[{\"name\":\"Toast\","
       + "\"grams\":100,\"carbs\":" + carbs + ",\"fat\":5,\"protein\":8,\"kcal\":300}],"
-      + "\"revisions\":[{\"meal\":\"m1\",\"carbs\":" + earlierCarbs
-      + ",\"reason\":\"The pack shows more.\"}]}}");
+      + "\"revisions\":[" + claims + "]}}");
   }
 
   private static List<MealRevision> revisions(
@@ -94,6 +99,14 @@ final class MealEstimateRepliesTest {
     Assertions.assertEquals(30, kept.getFirst().loggedCarbs());
     Assertions.assertEquals(PHOTO_ID.toString(), kept.getFirst().photoId());
     Assertions.assertEquals(NOW - 20 * 60_000, kept.getFirst().time());
+  }
+
+  /** The app adds every revision to the dose, so a repeated one counts once. */
+  @Test
+  void aMealNamedTwiceByOneRunIsRevisedOnce() {
+    var kept = revisions(revising(50, 50, 48), revising(52, 44));
+    Assertions.assertEquals(1, kept.size());
+    Assertions.assertEquals(44, kept.getFirst().carbs());
   }
 
   @Test

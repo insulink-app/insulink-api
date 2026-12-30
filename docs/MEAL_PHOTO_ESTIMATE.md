@@ -91,7 +91,8 @@ plate: an earlier meal never adds a food or a piece. Only text goes in, never
 the earlier photos, which would multiply the tokens of all three runs. The
 keys `m1` to `m10` stand for the meals, so the model copies no ids.
 
-A line marked `recent` (logged within the last three hours) may be revised.
+A line marked `recent` (logged within the last two hours, the absorption time
+the app's calculator assumes) may be revised.
 When the new photo clearly shows that such a meal was something else, the same
 product again with its label readable for instance, the answer names it:
 
@@ -102,6 +103,7 @@ product again with its label readable for instance, the answer names it:
 That number can move a dose, so `EarlierMeal.revision` lets little through:
 
 - the key has to be one that was handed out, and its meal still `recent`;
+- a meal the run names twice is revised once, by its first claim;
 - the change has to be at least 5 g;
 - a second run has to revise the same meal in the same direction
   (`MealEstimateReplies.revisions`). Of the runs that agree, the value closest

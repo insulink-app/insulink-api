@@ -27,8 +27,11 @@ final class EarlierMeal {
   /**
    * How long after a meal a new photo may still revise it. Past that its
    * carbohydrates have arrived, and a correction no longer belongs in a dose.
+   * The app's absorption time ({@code CarbsOnBoard.absorption}): it counts
+   * only what is still to arrive, so a later revision would be answered and
+   * then dropped there.
    */
-  private static final Duration RECENT = Duration.ofHours(3);
+  private static final Duration RECENT = Duration.ofHours(2);
   /** Below this many grams a revision is noise: half a unit at 10 g per unit. */
   private static final double MINIMUM_CHANGE = 5;
   private static final int MAX_REASON = 200;

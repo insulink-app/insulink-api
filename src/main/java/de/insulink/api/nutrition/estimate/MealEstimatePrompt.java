@@ -136,7 +136,7 @@ public final class MealEstimatePrompt {
     "insulin at once and the shorter time. reason is one short sentence for",
     "the user naming the foods that decided it, without numbers.",
     "Step 5, revisions: earlier meals marked recent were eaten within the",
-    "last three hours and their carbohydrates are still arriving. Only when",
+    "last two hours and their carbohydrates are still arriving. Only when",
     "this photo clearly shows that such a meal was logged wrongly, because it",
     "shows the same product or dish again and now its label, its size or its",
     "pieces can be read, add a revision: meal is that line's key, carbs the",
